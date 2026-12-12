@@ -22,6 +22,12 @@ function writeAttr(element: Element, name: string, value: string): void {
   }
 }
 
+function writeVar(element: HTMLElement, name: string, value: string): void {
+  if (element.style.getPropertyValue(name) !== value) {
+    element.style.setProperty(name, value);
+  }
+}
+
 function dropAttr(element: Element, name: string): void {
   if (element.hasAttribute(name)) {
     element.removeAttribute(name);
@@ -40,8 +46,8 @@ export function setRoot(html: HTMLElement, on: boolean, metrics: PieceMetrics | 
   if (on) {
     writeAttr(html, ROOT_ATTR, '');
     if (metrics !== null) {
-      html.style.setProperty(FONT_SIZE_VAR, metrics.fontSize);
-      html.style.setProperty(LINE_HEIGHT_VAR, metrics.lineHeight);
+      writeVar(html, FONT_SIZE_VAR, metrics.fontSize);
+      writeVar(html, LINE_HEIGHT_VAR, metrics.lineHeight);
     }
     return;
   }

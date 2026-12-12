@@ -92,6 +92,15 @@ describe('setRoot', () => {
     expect(document.documentElement.style.getPropertyValue('--zf-font-size')).toBe('');
     expect(document.documentElement.style.getPropertyValue('--zf-line-height')).toBe('');
   });
+
+  it('같은 값으로 다시 부르면 html을 다시 쓰지 않는다', () => {
+    setRoot(document.documentElement, true, METRICS);
+    const observer = new MutationObserver(() => {});
+    observer.observe(document.documentElement, { attributes: true });
+    setRoot(document.documentElement, true, METRICS);
+    expect(observer.takeRecords()).toHaveLength(0);
+    observer.disconnect();
+  });
 });
 
 describe('syncHolder', () => {
