@@ -2,7 +2,7 @@ import { STORAGE_KEY, type Settings } from '../shared/contracts';
 import { distanceFromCenter } from '../core/geometry';
 import { foldPiece } from '../core/sentence';
 import { parseSettings } from '../core/settings';
-import { findPieces, findScroller, holderOf, isZetaChatFrame } from '../zeta/chat-dom';
+import { findPieces, findScrollerOffLatest, holderOf, isZetaChatFrame } from '../zeta/chat-dom';
 import { guarded, onGuardedFailure } from './guard';
 import { clearAll, markRoot, syncHolder, type PieceMark, type PieceMetrics } from './marks';
 import { keepInPlace, stopKeepingInPlace, topOf } from './place';
@@ -80,7 +80,7 @@ function holderNearCenter(scroller: HTMLElement): HTMLElement | null {
 }
 
 function keepViewInPlace(change: () => void): void {
-  const scroller = findScroller(document);
+  const scroller = findScrollerOffLatest(document);
   const holder = scroller === null ? null : holderNearCenter(scroller);
   keepInPlace(holder === null ? null : topOf(holder), scroller, change);
 }

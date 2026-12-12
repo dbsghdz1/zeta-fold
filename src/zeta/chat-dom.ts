@@ -25,6 +25,15 @@ export function findScroller(root: ParentNode): HTMLElement | null {
   return null;
 }
 
+export function isAtLatest(scroller: HTMLElement): boolean {
+  return Math.abs(scroller.scrollTop) < 1;
+}
+
+export function findScrollerOffLatest(root: ParentNode): HTMLElement | null {
+  const scroller = findScroller(root);
+  return scroller === null || isAtLatest(scroller) ? null : scroller;
+}
+
 export function findPieces(root: ParentNode): HTMLElement[] {
   const pieces: HTMLElement[] = [];
   for (const piece of root.querySelectorAll<HTMLElement>(`${MESSAGE_TEXT} em`)) {

@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ZETA_ORIGIN } from '../shared/contracts';
-import { findPieces, findScroller, holderOf, isZetaChatFrame } from './chat-dom';
+import {
+  findPieces,
+  findScroller,
+  findScrollerOffLatest,
+  holderOf,
+  isAtLatest,
+  isZetaChatFrame,
+} from './chat-dom';
 import { CHAT_HTML } from './chat-fixture';
 
 beforeEach(() => {
@@ -98,6 +105,43 @@ describe('findScroller', () => {
   it('스크롤 영역을 못 찾으면 null이다', () => {
     document.body.innerHTML = CHAT_HTML.replaceAll('overflow-y-auto', 'overflow-hidden');
     expect(findScroller(document)).toBeNull();
+  });
+});
+
+describe('isAtLatest', () => {
+  function scrollerAt(scrollTop: number): HTMLElement {
+    const scroller = findScroller(document) as HTMLElement;
+    scroller.scrollTop = scrollTop;
+    return scroller;
+  }
+
+  it('스크롤 위치가 0이면 참이다', () => {
+    expect(isAtLatest(scrollerAt(0))).toBe(true);
+  });
+
+  it('1px이 안 되게 떨어져 있어도 참이다', () => {
+    expect(isAtLatest(scrollerAt(-0.5))).toBe(true);
+  });
+
+  it('위로 올려 음수가 되면 거짓이다', () => {
+    expect(isAtLatest(scrollerAt(-300))).toBe(false);
+  });
+});
+
+describe('findScrollerOffLatest', () => {
+  it('가장 최근 메시지를 보고 있으면 null이다', () => {
+    expect(findScrollerOffLatest(document)).toBeNull();
+  });
+
+  it('위로 올려 두었으면 스크롤 영역을 돌려준다', () => {
+    const scroller = findScroller(document) as HTMLElement;
+    scroller.scrollTop = -300;
+    expect(findScrollerOffLatest(document)).toBe(scroller);
+  });
+
+  it('스크롤 영역을 못 찾으면 null이다', () => {
+    document.body.innerHTML = '<p><em>글</em></p>';
+    expect(findScrollerOffLatest(document)).toBeNull();
   });
 });
 

@@ -1,5 +1,5 @@
 import { isOnRefold, pieceLineTop } from '../core/geometry';
-import { findScroller, holderOf } from '../zeta/chat-dom';
+import { findScrollerOffLatest, holderOf } from '../zeta/chat-dom';
 import { firstMarkedIn, isLastMarked, isOpen, markedPieceFrom, setOpen } from './marks';
 import { keepInPlace, type Anchor } from './place';
 
@@ -26,7 +26,7 @@ function firstLineOf({ piece, holder }: Pressed): Anchor {
 }
 
 function setHolderOpen(pressed: Pressed, open: boolean): void {
-  keepInPlace(firstLineOf(pressed), findScroller(document), () => setOpen(pressed.holder, open));
+  keepInPlace(firstLineOf(pressed), findScrollerOffLatest(document), () => setOpen(pressed.holder, open));
 }
 
 function isSelectingText(): boolean {
