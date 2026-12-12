@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>spec 001 화면 예시: 지문 접기</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0f0f10; color: #f4f4f5; font-family: -apple-system, "Apple SD Gothic Neo", "Pretendard", sans-serif; font-size: 15px; line-height: 1.55; }
+  header { padding: 20px 24px 8px; }
+  header h1 { font-size: 18px; margin: 0 0 4px; }
+  header p { margin: 0; color: #a1a1aa; font-size: 13px; }
+  kbd { font: inherit; font-size: 12px; padding: 1px 6px; border: 1px solid #3f3f46; border-radius: 6px; color: #d4d4d8; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px 24px 32px; }
+  .col { background: #18181b; border-radius: 14px; padding: 14px 12px 18px; min-width: 0; }
+  .col h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px 6px; color: #d4d4d8; }
+  .col h2 span { color: #a1a1aa; font-weight: 400; }
+  .narr { display: flex; gap: 8px; background: #27272a; border-radius: 12px; padding: 8px 12px 8px 8px; margin: 10px 6px; color: #d4d4d8; }
+  .narr .mark { flex: none; width: 16px; height: 16px; margin-top: 4px; border-radius: 4px; background: #52525b; }
+  .narr > div { min-width: 0; flex: 1; }
+  .row { display: flex; gap: 8px; align-items: flex-start; margin: 10px 6px; padding-right: 48px; }
+  .row.me { justify-content: flex-end; padding-right: 0; padding-left: 48px; }
+  .face { flex: none; width: 32px; height: 32px; border-radius: 50%; background: #3f3f46; }
+  .who { font-size: 12px; color: #a1a1aa; margin-bottom: 3px; }
+  .bubble { background: #2f2f35; border-radius: 4px 14px 14px 14px; padding: 8px 12px; width: fit-content; }
+  .me .bubble { background: #5b4bdb; border-radius: 14px 4px 14px 14px; }
+  .bubble p, .narr p { margin: 0; }
+  .bubble p + p { margin-top: 6px; }
+  em { font-style: italic; color: rgba(255, 255, 255, 0.62); }
+  .fold em.long { cursor: pointer; border-radius: 4px; }
+  .fold em.long .rest { display: none; }
+  .fold em.long .first::after { content: " …"; }
+  .fold em.long:hover, .fold em.long:focus-visible { background: rgba(255, 255, 255, 0.08); outline: none; }
+  .fold .open em.long { cursor: text; background: none; }
+  .fold .open em.long .rest { display: inline; }
+  .fold .open em.long .first::after { content: none; }
+  .refold { display: none; margin-left: 6px; padding: 0 6px; font: inherit; font-size: 12px; color: #a1a1aa; background: none; border: 1px solid #3f3f46; border-radius: 8px; cursor: pointer; }
+  .fold .open .refold { display: inline-block; }
+  .note { padding: 0 30px 28px; color: #a1a1aa; font-size: 13px; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>spec 001 화면 예시: 지문 접기</h1>
+  <p>같은 답변을 왼쪽은 접기 전, 오른쪽은 접은 뒤로 보여 준다. 접힌 지문은 첫 문장만 보인다. 오른쪽의 흐린 글씨를 누르면 그 말풍선의 지문이 펼쳐진다. <kbd>Alt</kbd> <kbd>Shift</kbd> <kbd>F</kbd>를 누르면 오른쪽 칸의 지문 접기가 꺼지고 켜진다. 글은 예시로 지어낸 것이다.</p>
+</header>
+<div class="cols">
+  <section class="col" id="off">
+    <h2>지문 접기 끔 <span>지금의 제타</span></h2>
+  </section>
+  <section class="col fold" id="on">
+    <h2><b id="state">지문 접기 켬</b> <span>대사가 먼저 보인다</span></h2>
+  </section>
+</div>
+<p class="note">문장이 하나뿐인 지문은 접히지 않는다. 접힌 조각은 버튼처럼 Tab으로 갈 수 있고 Enter나 Space로 펼친다. 실제 확장에서는 제타의 말풍선 모양과 색을 그대로 둔다.</p>
+<template id="talk">
+  <div class="row me"><div><div class="bubble"><p>선배, 어제 그 일은 제가 설명할게요.</p></div></div></div>
+  <div class="narr"><span class="mark"></span><div><p><em class="piece">늦은 오후의 동아리방에는 히터 돌아가는 소리만 낮게 깔려 있었다. 창밖으로 운동장의 함성이 멀게 들렸고, 책상 위에는 어제 쓰다 만 대본이 펼쳐진 채 놓여 있었다. 누구도 먼저 입을 열지 않았다.</em></p></div></div>
+  <div class="row"><span class="face"></span><div><div class="who">서윤</div><div class="bubble"><p><em class="piece">서윤은 팔짱을 낀 채 창가에 기대어 있었다. 고개를 돌리지 않은 채 한참 뒤에야 입을 열었다.</em></p><p>설명? 좋아, 들어 볼게. 대신 짧게 해.</p></div></div></div>
+  <div class="row"><span class="face"></span><div><div class="who">도현</div><div class="bubble"><p><em class="piece">도현이 의자를 끌어당겨 둘 사이에 앉았다. 분위기를 풀어 보려는 듯 대본을 집어 들고 과장되게 넘겨 보였다.</em> 일단 앉아서 얘기하자. 서서 싸우면 다리만 아프다니까. <em class="piece">그러고는 슬쩍 서윤의 눈치를 살폈다.</em></p></div></div></div>
+  <div class="row"><span class="face"></span><div><div class="who">하린</div><div class="bubble"><p><em class="piece">하린은 구석 자리에서 이어폰 한쪽을 빼고 세 사람을 번갈아 바라보았다. 무슨 말을 하려다 입을 다물고 다시 노트로 시선을 내렸다.</em></p></div></div></div>
+  <div class="row"><span class="face"></span><div><div class="who">서윤</div><div class="bubble"><p><em class="piece">서윤이 그제야 몸을 돌려 마주 보았다. 표정은 여전히 굳어 있었지만 목소리는 아까보다 낮았다.</em></p><p>그래서, 어제 왜 연습에 안 왔는데?</p></div></div></div>
+</template>
+<script>
+  const template = document.getElementById('talk');
+  const off = document.getElementById('off');
+  const on = document.getElementById('on');
+  const state = document.getElementById('state');
+  off.appendChild(template.content.cloneNode(true));
+  on.appendChild(template.content.cloneNode(true));
+  const firstSentence = (text) => {
+    const match = text.match(/^.*?[.!?…]+(?=\s|$)/s);
+    return match ? match[0] : text;
+  };
+  on.querySelectorAll('.row:not(.me) em.piece, .narr em.piece').forEach((piece) => {
+    const text = piece.textContent;
+    const first = firstSentence(text);
+    const rest = text.slice(first.length);
+    if (rest.trim() === '') return;
+    const head = document.createElement('span');
+    head.className = 'first';
+    head.textContent = first;
+    const tail = document.createElement('span');
+    tail.className = 'rest';
+    tail.textContent = rest;
+    piece.textContent = '';
+    piece.append(head, tail);
+    piece.classList.add('long');
+  });
+  const holders = [];
+  on.querySelectorAll('.bubble, .narr').forEach((holder) => {
+    const pieces = holder.querySelectorAll('em.long');
+    if (pieces.length === 0) return;
+    const refold = document.createElement('button');
+    refold.type = 'button';
+    refold.className = 'refold';
+    refold.textContent = '접기';
+    pieces[pieces.length - 1].after(refold);
+    const setOpen = (open) => {
+      holder.classList.toggle('open', open);
+      pieces.forEach((piece) => {
+        piece.setAttribute('aria-expanded', String(open));
+        piece.tabIndex = open ? -1 : 0;
+      });
+    };
+    pieces.forEach((piece) => {
+      piece.setAttribute('role', 'button');
+      piece.addEventListener('click', () => {
+        if (on.classList.contains('fold') && !holder.classList.contains('open')) setOpen(true);
+      });
+      piece.addEventListener('keydown', (event) => {
+        if (!on.classList.contains('fold')) return;
+        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setOpen(true); }
+      });
+    });
+    refold.addEventListener('click', () => setOpen(false));
+    setOpen(false);
+    holders.push(setOpen);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (!event.altKey || !event.shiftKey || event.code !== 'KeyF') return;
+    event.preventDefault();
+    const enabled = on.classList.toggle('fold');
+    holders.forEach((setOpen) => setOpen(false));
+    state.textContent = enabled ? '지문 접기 켬' : '지문 접기 끔';
+  });
+</script>
+</body>
+</html>
