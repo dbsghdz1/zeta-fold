@@ -13,7 +13,7 @@ plan: [plan.md](plan.md)
 | T4 | 위치 계산 | `src/core/geometry.ts`와 테스트 | 「접기」 위와 밖, 스크롤 보정 값 테스트 통과 |
 | T5 | 제타 화면 읽기 | `src/zeta/chat-dom.ts`, 테스트, 테스트용 화면 조각 | 관측한 구조를 본뜬 화면 조각에서 인물 말풍선과 내레이션 블록의 지문만 찾고 내 메시지의 지문은 빼는 테스트 통과. 구조가 다르면 빈 결과를 돌려주는 테스트 통과. 화면 조각의 글은 지어낸 것이다 |
 | T6 | 표시 붙이기와 스타일 | `src/fold/marks.ts`, `src/fold/fold.css`, 테스트 | 붙였다 떼면 속성이 0개이고, 붙이는 동안 노드 수와 글자가 그대로라는 테스트 통과 |
-| T7 | 접기 동작 | `src/fold/index.ts` | 답변이 이미 있는 방에서 AC-2, AC-3, AC-6, AC-7, AC-8, AC-11, AC-12, AC-13, AC-14, AC-16 확인 |
+| T7 | 접기 동작 | `src/fold/index.ts`, `src/fold/press.ts`, `src/fold/place.ts` | 답변이 이미 있는 방에서 AC-2, AC-3, AC-6, AC-7, AC-8, AC-11, AC-12, AC-13, AC-14, AC-16 확인 |
 | T8 | 단축키와 아이콘 표시 | `src/background/index.ts` | 단축키로 설정이 바뀌고 아이콘 표시가 따라 바뀐다 |
 | T9 | 팝업 | `src/popup/` | AC-4, AC-5 확인. 팝업에 지금의 단축키가 보인다 |
 | T10 | 답변이 나오는 동안 확인 | 필요하면 `spec.md`, `plan.md`, `src/fold/`, `src/zeta/` | 메시지를 보내고 재생성하며 AC-9, AC-10을 확인한다. 구조가 다르면 문서를 먼저 고친다 |
