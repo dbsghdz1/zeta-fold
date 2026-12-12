@@ -48,7 +48,7 @@ function extensionAttributes(): number {
   let count = 0;
   for (const element of document.querySelectorAll('*')) {
     for (const name of element.getAttributeNames()) {
-      if (name.startsWith('data-zf-') || ['role', 'tabindex', 'aria-expanded'].includes(name)) {
+      if (name.startsWith('data-zf-') || name === 'tabindex') {
         count += 1;
       }
     }
@@ -108,9 +108,7 @@ describe('syncHolder', () => {
     markAll();
     const piece = findPieces(document)[1] as HTMLElement;
     expect(piece.getAttribute('data-zf-first')).toBe('첫 문장.');
-    expect(piece.getAttribute('role')).toBe('button');
     expect(piece.getAttribute('tabindex')).toBe('0');
-    expect(piece.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('말풍선 안에서 마지막 조각에만 data-zf-last를 붙인다', () => {
@@ -141,9 +139,7 @@ describe('syncHolder', () => {
     syncHolder(holder, marks);
     for (const piece of pieces) {
       expect(piece.getAttributeNames().some((name) => name.startsWith('data-zf-'))).toBe(false);
-      expect(piece.hasAttribute('role')).toBe(false);
       expect(piece.hasAttribute('tabindex')).toBe(false);
-      expect(piece.hasAttribute('aria-expanded')).toBe(false);
     }
   });
 
@@ -158,14 +154,20 @@ describe('syncHolder', () => {
     expect(holder.hasAttribute('data-zf-open')).toBe(false);
   });
 
-  it('펼쳐진 말풍선이면 aria-expanded를 true로 붙인다', () => {
+  it('제타의 메시지 메뉴를 막는 role을 붙이지 않는다', () => {
+    markAll();
+    expect(document.querySelectorAll('[role]').length).toBe(0);
+    expect(document.querySelectorAll('[aria-expanded]').length).toBe(0);
+  });
+
+  it('펼쳐진 말풍선에 다시 맞춰도 펼친 채로 둔다', () => {
     const { holder, pieces } = twoPieceHolder();
-    holder.setAttribute('data-zf-open', '');
+    setOpen(holder, true);
     syncHolder(
       holder,
       pieces.map((piece) => ({ piece, first: '첫 문장.' })),
     );
-    expect(pieces[0]?.getAttribute('aria-expanded')).toBe('true');
+    expect(isOpen(holder)).toBe(true);
   });
 
   it('같은 입력으로 다시 불러도 속성 변화가 없다', () => {
@@ -191,26 +193,21 @@ describe('syncHolder', () => {
 });
 
 describe('setOpen과 isOpen', () => {
-  it('펼치면 data-zf-open을 붙이고 조각의 aria-expanded를 true로 맞춘다', () => {
+  it('펼치면 data-zf-open을 붙인다', () => {
     markAll();
-    const { holder, pieces } = twoPieceHolder();
+    const { holder } = twoPieceHolder();
     setOpen(holder, true);
     expect(isOpen(holder)).toBe(true);
     expect(holder.hasAttribute('data-zf-open')).toBe(true);
-    for (const piece of pieces) {
-      expect(piece.getAttribute('aria-expanded')).toBe('true');
-    }
   });
 
-  it('접으면 data-zf-open을 떼고 aria-expanded를 false로 맞춘다', () => {
+  it('접으면 data-zf-open을 뗀다', () => {
     markAll();
-    const { holder, pieces } = twoPieceHolder();
+    const { holder } = twoPieceHolder();
     setOpen(holder, true);
     setOpen(holder, false);
     expect(isOpen(holder)).toBe(false);
-    for (const piece of pieces) {
-      expect(piece.getAttribute('aria-expanded')).toBe('false');
-    }
+    expect(holder.hasAttribute('data-zf-open')).toBe(false);
   });
 
   it('다른 말풍선의 조각은 건드리지 않는다', () => {
@@ -221,9 +218,7 @@ describe('setOpen과 isOpen', () => {
       (piece) => !holder.contains(piece),
     );
     expect(others.length).toBeGreaterThan(0);
-    for (const piece of others) {
-      expect(piece.getAttribute('aria-expanded')).toBe('false');
-    }
+    expect(document.querySelectorAll('[data-zf-open]').length).toBe(1);
   });
 
   it('같은 값으로 다시 불러도 속성 변화가 없다', () => {

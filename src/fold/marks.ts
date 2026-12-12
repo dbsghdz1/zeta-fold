@@ -37,9 +37,7 @@ function dropAttr(element: Element, name: string): void {
 function dropPieceAttrs(piece: Element): void {
   dropAttr(piece, FIRST_ATTR);
   dropAttr(piece, LAST_ATTR);
-  dropAttr(piece, 'role');
   dropAttr(piece, 'tabindex');
-  dropAttr(piece, 'aria-expanded');
 }
 
 export function setRoot(html: HTMLElement, on: boolean, metrics: PieceMetrics | null): void {
@@ -64,7 +62,6 @@ export function isOpen(holder: HTMLElement): boolean {
 }
 
 export function syncHolder(holder: HTMLElement, marks: readonly PieceMark[]): void {
-  const expanded = isOpen(holder) ? 'true' : 'false';
   let lastIndex = -1;
   marks.forEach((mark, index) => {
     if (mark.first !== null) {
@@ -78,9 +75,7 @@ export function syncHolder(holder: HTMLElement, marks: readonly PieceMark[]): vo
       return;
     }
     writeAttr(piece, FIRST_ATTR, first);
-    writeAttr(piece, 'role', 'button');
     writeAttr(piece, 'tabindex', '0');
-    writeAttr(piece, 'aria-expanded', expanded);
     if (index === lastIndex) {
       writeAttr(piece, LAST_ATTR, '');
     } else {
@@ -97,10 +92,6 @@ export function setOpen(holder: HTMLElement, open: boolean): void {
     writeAttr(holder, OPEN_ATTR, '');
   } else {
     dropAttr(holder, OPEN_ATTR);
-  }
-  const expanded = open ? 'true' : 'false';
-  for (const piece of holder.querySelectorAll(PIECE_SELECTOR)) {
-    writeAttr(piece, 'aria-expanded', expanded);
   }
 }
 
