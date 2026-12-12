@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   distanceFromCenter,
   isOnRefold,
+  pieceLineTop,
   scrollCorrection,
   type Box,
   type Point,
@@ -105,6 +106,44 @@ describe('scrollCorrection', () => {
   it('Infinity이면 0이다', () => {
     expect(scrollCorrection(Number.POSITIVE_INFINITY, 100)).toBe(0);
     expect(scrollCorrection(100, Number.NEGATIVE_INFINITY)).toBe(0);
+  });
+});
+
+describe('pieceLineTop', () => {
+  const ASCENT = 14;
+  const folded = { holderTop: 100, firstPieceTop: 120, pieceTop: 180 };
+
+  function lineTop(tops: { holderTop: number; firstPieceTop: number; pieceTop: number }): number {
+    return pieceLineTop(tops.holderTop, tops.firstPieceTop, tops.pieceTop);
+  }
+
+  it('펼치면 위의 조각이 늘어난 높이만큼만 커진다', () => {
+    const grownAbove = 40;
+    const opened = {
+      holderTop: 100,
+      firstPieceTop: folded.firstPieceTop - ASCENT,
+      pieceTop: folded.pieceTop + grownAbove - ASCENT,
+    };
+    expect(lineTop(opened) - lineTop(folded)).toBe(grownAbove);
+  });
+
+  it('접힌 상자가 기준선에 놓이고 펼친 상자가 글자 위쪽에서 시작하는 차이는 값에 들지 않는다', () => {
+    const opened = {
+      holderTop: 100,
+      firstPieceTop: folded.firstPieceTop - ASCENT,
+      pieceTop: folded.pieceTop - ASCENT,
+    };
+    expect(lineTop(opened)).toBe(lineTop(folded));
+  });
+
+  it('누른 조각이 첫 조각이면 말풍선의 위쪽과 같다', () => {
+    expect(pieceLineTop(100, 120, 120)).toBe(100);
+    expect(pieceLineTop(100, 106, 106)).toBe(100);
+  });
+
+  it('말풍선이 스크롤로 움직이면 같은 만큼 움직인다', () => {
+    const scrolled = { holderTop: 70, firstPieceTop: 90, pieceTop: 150 };
+    expect(lineTop(scrolled) - lineTop(folded)).toBe(-30);
   });
 });
 

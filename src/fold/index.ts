@@ -5,7 +5,7 @@ import { parseSettings } from '../core/settings';
 import { findPieces, findScroller, holderOf, isZetaChatFrame } from '../zeta/chat-dom';
 import { guarded, onGuardedFailure } from './guard';
 import { clearAll, markRoot, syncHolder, type PieceMark, type PieceMetrics } from './marks';
-import { keepInPlace, stopKeepingInPlace } from './place';
+import { keepInPlace, stopKeepingInPlace, topOf } from './place';
 import { onClick, onKeydown } from './press';
 
 type MarksByHolder = Map<HTMLElement, PieceMark[]>;
@@ -81,7 +81,8 @@ function holderNearCenter(scroller: HTMLElement): HTMLElement | null {
 
 function keepViewInPlace(change: () => void): void {
   const scroller = findScroller(document);
-  keepInPlace(scroller === null ? null : holderNearCenter(scroller), scroller, change);
+  const holder = scroller === null ? null : holderNearCenter(scroller);
+  keepInPlace(holder === null ? null : topOf(holder), scroller, change);
 }
 
 function turnOn(): void {

@@ -3,6 +3,7 @@ import { findPieces, holderOf } from '../zeta/chat-dom';
 import { CHAT_HTML } from '../zeta/chat-fixture';
 import {
   clearAll,
+  firstMarkedIn,
   isLastMarked,
   isOpen,
   markRoot,
@@ -275,6 +276,27 @@ describe('isLastMarked', () => {
     const { pieces } = twoPieceHolder();
     expect(isLastMarked(pieces[0] as HTMLElement)).toBe(false);
     expect(isLastMarked(pieces[1] as HTMLElement)).toBe(true);
+  });
+});
+
+describe('firstMarkedIn', () => {
+  it('말풍선 안에서 문서 순서로 첫 표시된 조각을 돌려준다', () => {
+    markAll();
+    const { holder, pieces } = twoPieceHolder();
+    expect(firstMarkedIn(holder)).toBe(pieces[0]);
+  });
+
+  it('표시된 조각이 없으면 null이다', () => {
+    expect(firstMarkedIn(twoPieceHolder().holder)).toBeNull();
+  });
+
+  it('앞 조각에 표시가 없으면 그다음 표시된 조각을 돌려준다', () => {
+    const { holder, pieces } = twoPieceHolder();
+    syncHolder(holder, [
+      { piece: pieces[0] as HTMLElement, first: null },
+      { piece: pieces[1] as HTMLElement, first: '첫 문장.' },
+    ]);
+    expect(firstMarkedIn(holder)).toBe(pieces[1]);
   });
 });
 

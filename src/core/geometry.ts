@@ -39,6 +39,10 @@ export function scrollCorrection(topBefore: number, topAfter: number): number {
   return topAfter - topBefore;
 }
 
+export function pieceLineTop(holderTop: number, firstPieceTop: number, pieceTop: number): number {
+  return holderTop + (pieceTop - firstPieceTop);
+}
+
 export function distanceFromCenter(box: Span, view: Span): number {
   if (box.bottom < view.top || box.top > view.bottom) {
     return Infinity;

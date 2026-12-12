@@ -1,7 +1,7 @@
-import { isOnRefold } from '../core/geometry';
+import { isOnRefold, pieceLineTop } from '../core/geometry';
 import { findScroller, holderOf } from '../zeta/chat-dom';
-import { isLastMarked, isOpen, markedPieceFrom, setOpen } from './marks';
-import { keepInPlace } from './place';
+import { firstMarkedIn, isLastMarked, isOpen, markedPieceFrom, setOpen } from './marks';
+import { keepInPlace, type Anchor } from './place';
 
 interface Pressed {
   piece: HTMLElement;
@@ -14,8 +14,19 @@ function pressedPiece(target: EventTarget | null): Pressed | null {
   return piece === null || holder === null ? null : { piece, holder };
 }
 
-function setHolderOpen(holder: HTMLElement, open: boolean): void {
-  keepInPlace(holder, findScroller(document), () => setOpen(holder, open));
+function firstLineTop(piece: HTMLElement): number {
+  return (piece.getClientRects().item(0) ?? piece.getBoundingClientRect()).top;
+}
+
+function firstLineOf({ piece, holder }: Pressed): Anchor {
+  const first = firstMarkedIn(holder) ?? piece;
+  const top = (): number =>
+    pieceLineTop(holder.getBoundingClientRect().top, firstLineTop(first), firstLineTop(piece));
+  return { element: holder, top };
+}
+
+function setHolderOpen(pressed: Pressed, open: boolean): void {
+  keepInPlace(firstLineOf(pressed), findScroller(document), () => setOpen(pressed.holder, open));
 }
 
 function isSelectingText(): boolean {
@@ -42,9 +53,9 @@ export function onClick(event: MouseEvent): void {
     return;
   }
   if (!isOpen(pressed.holder)) {
-    setHolderOpen(pressed.holder, true);
+    setHolderOpen(pressed, true);
   } else if (isRefoldClick(event, pressed.piece)) {
-    setHolderOpen(pressed.holder, false);
+    setHolderOpen(pressed, false);
   }
 }
 
@@ -57,5 +68,5 @@ export function onKeydown(event: KeyboardEvent): void {
     return;
   }
   event.preventDefault();
-  setHolderOpen(pressed.holder, !isOpen(pressed.holder));
+  setHolderOpen(pressed, !isOpen(pressed.holder));
 }

@@ -107,6 +107,10 @@ export function markedPieceFrom(target: EventTarget | null): HTMLElement | null 
   return piece instanceof HTMLElement ? piece : null;
 }
 
+export function firstMarkedIn(holder: HTMLElement): HTMLElement | null {
+  return holder.querySelector<HTMLElement>(MARKED_PIECE);
+}
+
 export function isLastMarked(piece: HTMLElement): boolean {
   return piece.hasAttribute(LAST_ATTR);
 }
