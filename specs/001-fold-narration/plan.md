@@ -8,15 +8,19 @@ spec: [spec.md](spec.md)
 2026-12-13에 제타 웹에서 읽기만 하며 확인했다. 자세한 기록은 [docs/research.md](../../docs/research.md)의 「화면 구조」에 있다.
 
 - 채팅 화면은 `https://frame.pingpong.ai/v2/index.html` iframe 안에 있다. 그 안에서 `location.ancestorOrigins`는 `https://zeta-ai.io` 하나다.
-- 메시지 하나는 `message-context-menu-trigger` 클래스가 붙은 말풍선 요소다. 인물의 말풍선은 `self-start`, 내 메시지는 `self-end`, 내레이션 블록은 `bg-gray-main` 클래스가 있다.
+- 메시지 하나는 `message-context-menu-trigger` 클래스가 붙은 말풍선 요소다. 인물의 말풍선은 `self-start`, 내 메시지는 `self-end`, 내레이션 블록은 `bg-gray-main` 클래스가 있다. 방 6곳의 메시지 190개에서 이 셋 말고 다른 종류는 없었다.
 - 지문은 말풍선 안의 `em`이고 글자 노드 하나만 가진다. 내 메시지 안에도 `em`이 있을 수 있다.
 - 대화 목록은 화면에 보이는 묶음만 그린다. 묶음을 새로 그리면 확장이 붙인 속성이 없는 새 요소가 온다.
 - `em`에 속성을 붙이고 스타일로 첫 문장만 보이게 해도 목록이 높이를 다시 재어 자리를 잡는다. 겹침과 빈틈은 0건이었다.
-- 전체를 접으면 보고 있던 자리가 움직인다. 시험에서는 267px 움직였고, 스크롤을 그만큼 옮기자 돌아왔다.
+- 전체를 접으면 보고 있던 자리가 움직인다. 속성을 직접 붙여 본 첫 시험에서 기준 요소가 267px 움직였고, 스크롤을 그만큼 옮기자 돌아왔다.
 - 말풍선 하나를 펼치면 그 말풍선이 늘어난 높이만큼 위로 올라간다. 시험에서는 높이가 21px 늘고 위쪽이 20px 올라갔다. 스크롤 영역이 아래쪽을 기준으로 쌓이기 때문으로 본다. 첫 시험에서는 위쪽 위치가 그대로라고 적었는데, 화면 갱신마다 다시 재 보니 목록이 자리를 다시 잡은 뒤에는 올라가 있었다.
 - 목록은 요소의 크기 변화를 `ResizeObserver`로 듣고, 같은 화면 갱신 안에서 자리를 다시 잡는다. 그래서 다음 화면 갱신에 스크롤을 고치면 어긋난 모습이 한 번 그려진다. 시험에서 그 한 번이 기록됐다.
 - 스크롤 영역에는 `overflow-anchor: none`이 걸려 있어 브라우저가 보던 자리를 대신 지켜 주지 않는다.
 - 인물의 지문과 내레이션 블록의 지문은 글자 크기와 줄 높이가 같다. 둘 다 15.008px, 19.5104px였다.
+- 접힌 `em`의 사각형은 높이가 0이고 글줄의 기준선에 놓인다. 펼친 `em`의 사각형은 글자의 위쪽에서 시작한다. 같은 줄인데 위쪽 값이 14.5px 다르다.
+- 접힌 첫 문장이 여러 줄로 넘어가면 `em`의 사각형이 줄마다 하나씩 생긴다. 이때 `getBoundingClientRect`의 위쪽 값은 첫 줄이 아니라 마지막 줄의 것이었다. 첫 줄은 `getClientRects`의 첫 사각형에서 읽어야 한다.
+- 조각이 둘인 말풍선에서 아래 조각을 눌러 펼치면, 위 조각이 늘어난 만큼 누른 줄이 아래로 밀린다. 말풍선의 위쪽을 붙잡아 두었을 때 19.5px 밀렸다.
+- 위로 4,000px쯤 올렸다 내려오는 동안, 화면이 그려진 620번 가운데 접히지 않은 조각이 화면에 보인 것은 0번이었다. 목록은 화면 밖에서 묶음을 먼저 그린다.
 - 말풍선을 왼쪽 버튼으로 눌러도 제타의 메뉴는 열리지 않았다. 오른쪽 버튼으로 누르면 열린다. 다만 누른 곳의 요소에 `role="button"`이 붙어 있으면 열리지 않는다. `tabindex`만 붙은 요소 위에서는 열린다.
 
 ## 접는 방법
@@ -57,12 +61,13 @@ flowchart LR
 |---|---|---|---|
 | `src/core/sentence.ts` | 어디서나 | 글에서 첫 문장을 찾고, 조각을 접을지 정한다 | 제타, 브라우저 |
 | `src/core/settings.ts` | 어디서나 | 저장된 값을 설정으로 읽고, 켜짐을 뒤집는다 | 브라우저 |
-| `src/core/geometry.ts` | 어디서나 | 누른 자리가 「접기」 위인지, 스크롤을 얼마나 옮길지 계산한다 | 제타, 브라우저 |
+| `src/core/geometry.ts` | 어디서나 | 누른 자리가 「접기」 위인지, 스크롤을 얼마나 옮길지, 누른 조각의 첫 줄이 어디인지, 말풍선이 화면 가운데에서 얼마나 먼지 계산한다 | 제타, 브라우저 |
 | `src/zeta/chat-dom.ts` | iframe | 제타 화면에서 말풍선, 지문, 스크롤 영역을 찾는다. 제타의 클래스 이름을 아는 유일한 곳이다 | 설정, 접는 규칙 |
 | `src/fold/marks.ts` | iframe | 속성을 붙이고 뗀다. 속성 이름을 아는 유일한 TypeScript 파일이다 | 제타의 클래스 이름 |
 | `src/fold/index.ts` | iframe | 설정을 따르고, 화면이 바뀌면 표시를 다시 붙인다. 오류가 나면 표시를 모두 떼고 멈춘다 | 제타의 클래스 이름, 속성 이름 |
-| `src/fold/press.ts` | iframe | 누름과 키를 받아 말풍선을 펴고 접는다 | 제타의 클래스 이름, 속성 이름, 설정 |
-| `src/fold/place.ts` | iframe | 화면을 바꾸는 동안 기준 요소가 제자리에 있도록 스크롤을 옮긴다 | 제타, 접는 규칙 |
+| `src/fold/press.ts` | iframe | 누름과 키를 받아 말풍선을 펴고 접는다. 누른 조각의 첫 줄을 기준으로 삼는다 | 제타의 클래스 이름, 속성 이름, 설정 |
+| `src/fold/place.ts` | iframe | 화면을 바꾸는 동안 기준으로 삼은 높이가 제자리에 있도록 스크롤을 옮긴다. 한 번에 하나만 돈다 | 제타, 접는 규칙 |
+| `src/fold/guard.ts` | iframe | 확장이 거는 콜백을 감싼다. 오류가 나면 밖으로 내보내지 않고 등록된 처리 함수에 넘긴다 | 나머지 전부 |
 | `src/fold/fold.css` | iframe | 속성에 따라 접힌 모습, 펼친 모습, 「접기」를 그린다 | 나머지 전부 |
 | `src/background/index.ts` | service worker | 단축키를 받으면 설정을 뒤집어 저장하고, 설정에 맞춰 아이콘 표시를 바꾼다 | 제타 화면 |
 | `src/popup` | 팝업 | 스위치로 설정을 바꾸고, 지금의 단축키를 보여 준다 | 제타 화면 |
@@ -123,13 +128,21 @@ export interface Box {
   bottom: number;
 }
 export function isOnRefold(point: Point, lastTextLine: Box, piece: Box): boolean;
+export interface Span {
+  top: number;
+  bottom: number;
+}
 export function scrollCorrection(topBefore: number, topAfter: number): number;
+export function pieceLineTop(holderTop: number, firstPieceTop: number, pieceTop: number): number;
+export function distanceFromCenter(box: Span, view: Span): number;
 ```
 
 - `firstSentence`는 처음 나오는 마침표, 물음표, 느낌표, 말줄임표 묶음까지를 돌려준다. 그 뒤가 공백이거나 글의 끝일 때만 문장의 끝으로 본다. 그런 곳이 없으면 글 전체를 돌려준다.
 - `foldPiece`는 첫 문장 뒤에 공백 말고 남는 글이 없으면 `keep`이다. 문장이 하나뿐인 조각과, 아직 첫 문장이 끝나지 않은 나오는 중의 조각이 여기에 든다.
 - `isOnRefold`는 누른 자리가 조각 상자 안이면서, 마지막 글자 줄의 오른쪽이거나 마지막 글자 줄보다 아래이면 참이다. 「접기」는 `::after`라서 누른 대상으로는 가릴 수 없다. 자리가 모자라면 「접기」가 다음 줄로 넘어가므로 아래쪽도 본다.
-- `scrollCorrection`은 기준 요소가 움직인 만큼을 돌려준다. fold가 그 값을 스크롤 위치에 더한다.
+- `scrollCorrection`은 기준으로 삼은 높이가 움직인 만큼을 돌려준다. fold가 그 값을 스크롤 위치에 더한다.
+- `pieceLineTop`은 누른 조각의 첫 줄을 따라 움직이는 높이를 돌려준다. 말풍선의 위쪽에, 말풍선의 첫 조각과 누른 조각 사이의 거리를 더한 값이다. 조각의 위쪽 값을 그대로 쓰지 않는 까닭은 접힌 사각형과 펼친 사각형이 같은 줄에서도 다른 높이에 놓이기 때문이다. 두 조각은 같은 말풍선에 있어 늘 같은 상태이므로, 둘 사이의 거리에서는 그 차이가 지워진다.
+- `distanceFromCenter`는 상자의 가운데와 화면 가운데 사이의 거리다. 화면에 걸치지 않은 상자는 `Infinity`다.
 
 ## chat-dom 함수
 
@@ -140,7 +153,8 @@ export function findPieces(root: ParentNode): HTMLElement[];
 export function holderOf(piece: Element): HTMLElement | null;
 ```
 
-- `findPieces`는 내 메시지를 뺀 말풍선과 내레이션 블록 안의 `em`만 돌려준다.
+- `findPieces`는 인물의 말풍선과 내레이션 블록 안의 `em`만 돌려준다. 내 메시지와, 이 둘이 아닌 메시지의 `em`은 돌려주지 않는다.
+- 아는 것만 고른다. 2026-12-13에 고친 것이다. 처음에는 내 메시지의 클래스 이름과 맞는 것만 뺐는데, 그러면 제타가 그 이름을 바꿨을 때 내 메시지까지 접힌다. 고른 방식에서는 이름이 바뀌면 덜 접힌다.
 - `holderOf`는 조각이 든 말풍선이나 내레이션 블록을 돌려준다. spec에서 말한 펴는 단위다.
 - 찾지 못하면 `null`이나 빈 배열을 돌려준다. 오류를 던지지 않는다.
 
@@ -156,11 +170,13 @@ export interface PieceMark {
   first: string | null;
 }
 
-export function setRoot(html: HTMLElement, on: boolean, metrics: PieceMetrics | null): void;
+export function markRoot(html: HTMLElement, metrics: PieceMetrics | null): void;
+export function unmarkRoot(html: HTMLElement): void;
 export function syncHolder(holder: HTMLElement, marks: readonly PieceMark[]): void;
 export function setOpen(holder: HTMLElement, open: boolean): void;
 export function isOpen(holder: HTMLElement): boolean;
 export function markedPieceFrom(target: EventTarget | null): HTMLElement | null;
+export function firstMarkedIn(holder: HTMLElement): HTMLElement | null;
 export function isLastMarked(piece: HTMLElement): boolean;
 export function clearAll(doc: Document): void;
 ```
@@ -168,6 +184,25 @@ export function clearAll(doc: Document): void;
 - `syncHolder`는 말풍선 하나의 조각들에 표시를 맞춘다. `first`가 `null`인 조각에서는 표시를 뗀다. 값이 이미 같으면 다시 쓰지 않는다.
 - 요소는 인자로 받는다. 제타의 클래스 이름을 쓰지 않는다.
 - `clearAll`은 확장이 붙인 것을 모두 뗀다. 지문 접기를 끄거나 오류가 났을 때 부른다.
+
+## place와 guard 함수
+
+```ts
+export interface Anchor {
+  element: HTMLElement;
+  top: () => number;
+}
+export function topOf(element: HTMLElement): Anchor;
+export function keepInPlace(anchor: Anchor | null, scroller: HTMLElement | null, change: () => void): void;
+export function stopKeepingInPlace(): void;
+
+export function onGuardedFailure(handler: (error: unknown) => void): void;
+export function guarded<Args extends unknown[]>(callback: (...args: Args) => void): (...args: Args) => void;
+```
+
+- `Anchor`는 제자리에 두려는 높이를 읽는 함수와, 크기 변화를 들을 요소다. 켜고 끌 때는 화면 가운데에 가장 가까운 말풍선의 위쪽이고, 조각을 누를 때는 누른 조각의 첫 줄이다.
+- `keepInPlace`는 `change`를 부르기 전의 높이를 기억하고, 그 뒤 화면 갱신 10번 동안 그 높이로 되돌린다. 새로 부르면 앞서 돌던 것은 멈춘다. 서로 다른 기준이 한 화면 갱신 안에서 다투지 않게 하려는 것이다.
+- `guarded`로 감싸는 것은 확장이 거는 모든 콜백이다. 누름과 키, 저장소 변화, 화면 변화, 화면 갱신, 크기 변화를 듣는 콜백이 여기에 든다. 처리 함수는 fold가 등록하고, 표시를 모두 떼고 멈춘다.
 
 ## 상태가 사는 곳
 
@@ -198,7 +233,7 @@ export function clearAll(doc: Document): void;
 1. fold가 누른 대상에서 가장 가까운 `em[data-zf-first]`와 그 말풍선을 찾는다.
 2. 말풍선이 접혀 있으면 `data-zf-open`을 붙인다.
 3. 펼쳐져 있고 `isOnRefold`가 참이면 `data-zf-open`을 뗀다. 키보드의 Enter와 Space는 접힘과 펼침을 뒤집는다.
-4. 펴거나 접기 전에 그 말풍선의 위쪽 위치를 재 두고, 목록이 자리를 다시 잡을 때마다 `scrollCorrection`만큼 스크롤을 옮긴다. 글을 드래그해 고른 뒤의 누름은 무시한다.
+4. 펴거나 접기 전에 누른 조각의 첫 줄 높이를 `pieceLineTop`으로 재 두고, 목록이 자리를 다시 잡을 때마다 `scrollCorrection`만큼 스크롤을 옮긴다. 말풍선의 위쪽을 기준으로 삼지 않는 까닭은 위의 조각이 늘어나면 누른 줄이 그만큼 밀리기 때문이다. 글을 드래그해 고른 뒤의 누름은 무시한다.
 
 ## 기술 선택
 
@@ -229,23 +264,33 @@ export function clearAll(doc: Document): void;
 | AC-7, AC-8 | `geometry`: 「접기」 위와 밖 | 조각 누르기, 「접기」 누르기 |
 | AC-9, AC-10 | `sentence`: 첫 문장이 아직 끝나지 않은 글 | 메시지를 보내고 재생성하며 나오는 동안 보기 |
 | AC-11 | 없음 | 위로 올려 예전 답변 보기 |
-| AC-13 | 없음 | 별표로 감싼 글을 넣어 보낸 내 메시지 보기 |
-| AC-14 | `geometry`: 스크롤 보정 값 | 켜고 끌 때와 펴고 접을 때 겹침, 빈틈, 기준 말풍선의 위치를 잰다 |
+| AC-13 | `chat-dom`: 내 메시지의 클래스 이름이 바뀌어도 내 메시지의 `em`은 고르지 않는다 | 별표로 감싼 글을 넣어 보낸 내 메시지 보기 |
+| AC-14 | `geometry`: 스크롤 보정 값, 누른 조각의 첫 줄 높이 | 켜고 끌 때와 펴고 접을 때 겹침, 빈틈, 기준으로 삼은 높이를 화면 갱신마다 잰다 |
 | AC-15, AC-17 | 없음 | 확장을 켠 상태와 끈 상태에서 메시지 메뉴, 보내기, 재생성, 추천 답변 비교 |
 | AC-16 | 없음 | Tab, Enter, Space로 펴고 접기. 접근성 트리에 원래 글 전체가 한 번만 있는지 확인 |
-| AC-18 | `sentence`와 `geometry`는 빈 글과 빈 상자를 받아도 오류를 던지지 않는다 | 클래스 이름을 일부러 틀리게 바꾼 빌드로 방 열기 |
+| AC-18 | `sentence`와 `geometry`는 빈 글과 빈 상자를 받아도 오류를 던지지 않는다. `chat-dom`: 클래스 이름이 다르면 빈 결과. `guard`: 던진 오류를 처리 함수에 넘긴다 | 통합 시험에서 확장 코드 안에 오류를 일으켜 본다 |
 | AC-19 | 없음 | 개발자 도구에서 확장이 보낸 요청이 없는지, 저장소에 설정만 있는지 확인 |
 
-통합 시험 `npm run e2e`는 AC-1부터 AC-9, AC-11, AC-13, AC-16, AC-19를 제타를 흉내 낸 페이지에서 확인한다. 흉내 낸 페이지는 관측한 구조를 본뜬 것이다. 제타의 실제 목록이 자리를 다시 잡는 동작에 기대는 AC-14와 제타의 기능을 보는 AC-10, AC-15, AC-17은 실제 제타에서 따로 확인한다. 단축키는 명령 이벤트를 직접 일으켜 확인하므로, 실제 키 누름은 사람이 확인한다.
+통합 시험 `npm run e2e`는 AC-1부터 AC-8, AC-11부터 AC-13, AC-16, AC-18, AC-19를 제타를 흉내 낸 페이지에서 확인한다. 흉내 낸 페이지는 관측한 구조를 본뜬 것이다. 다음은 통합 시험만으로는 확인되지 않는다.
+
+- AC-9: 글자 노드의 글이 바뀌는 것을 흉내 낸 것까지만 본다. 제타가 나오는 중의 답변을 어떤 요소로 그리는지는 실제 제타에서 본다.
+- AC-14: 스크롤 영역 하나를 흉내 내어 누른 줄이 제자리에 있는지 본다. 제타의 목록이 자리를 다시 잡는 것과 겹침, 빈틈은 실제 제타에서 잰다.
+- AC-15: 조각에 `role`이 없다는 전제만 본다. 메뉴가 열리는지는 실제 제타에서 본다.
+- AC-10, AC-17: 실제 제타에서만 본다.
+- 단축키는 명령 이벤트를 직접 일으켜 확인한다. 실제 키 누름은 사람이 확인한다.
 
 ## 위험
 
 | 위험 | 대응 |
 |---|---|
-| 답변이 나오는 동안에는 지문이 `em`으로 그려지지 않을 수 있다 | 2026-12-13 9시에 웹 한도가 풀리면 메시지를 보내며 가장 먼저 확인한다. `em`이 없으면 나오는 동안에는 접지 않고 끝난 뒤에 접는 것으로 spec의 AC-9를 고친다 |
+| 답변이 나오는 동안에는 지문이 `em`으로 그려지지 않을 수 있다. 닫는 별표가 오기 전에는 별표째 날 글자로 그려질 수 있다 | 2026-12-13 9시에 웹 한도가 풀리면 메시지를 보내며 가장 먼저 확인한다. `em`이 없으면 나오는 동안에는 접지 않고 끝난 뒤에 접는 것으로 spec의 AC-9를 고친다 |
+| 제타가 나오는 중의 말풍선 요소를 글이 올 때마다 새로 만든다 | 그러면 나오는 중의 답변은 펼쳐 둘 수 없다. 같은 때에 확인한다 |
+| 맨 아래까지 내린 상태에서 마지막 말풍선을 펼친다 | 더 내릴 곳이 없어 스크롤을 고칠 수 없고 말풍선이 위로 자란다. 채팅 화면이 새 글을 받을 때와 같은 모습이라 그대로 둔다 |
+| 문장 부호 바로 뒤에 닫는 따옴표나 괄호가 오면 그곳을 문장의 끝으로 보지 않는다 | 방 6곳의 지문 조각에서 그런 글은 0개였다. 그런 조각은 덜 접히거나 접히지 않을 뿐이라 그대로 둔다 |
 | 제타가 클래스 이름이나 구조를 바꾼다 | `chat-dom`이 아무것도 찾지 못하고, 아무것도 접히지 않는다. 고칠 곳은 `chat-dom.ts` 하나다 |
 | 제타가 목록이 자리를 다시 잡는 때를 바꾼다 | 화면 갱신마다도 한 번씩 고치므로 자리는 돌아온다. 그때는 어긋난 모습이 한 번 그려질 수 있다 |
-| 자리를 지키는 화면 갱신 10번 동안 사용자가 스크롤하면 그 스크롤이 먹히지 않는다 | 60Hz 화면에서 0.17초다. 늘리면 스크롤이 굼떠 보이고 줄이면 늦게 오는 자리 변화를 놓친다. 시험에서는 자리 변화가 첫 화면 갱신에 끝났다 |
+| 자리를 지키는 화면 갱신 10번 동안 사용자가 스크롤하면 그 스크롤이 먹히지 않는다 | 60Hz 화면에서 0.17초다. 늘리면 스크롤이 굼떠 보이고 줄이면 늦게 오는 자리 변화를 놓친다. 시험에서는 자리 변화가 첫 화면 갱신에 끝났다. 잇달아 눌러도 한 번에 하나만 돌므로 이 시간이 겹쳐 늘지 않는다 |
+| 단축키를 아주 빠르게 두 번 누르면 두 번 다 같은 값을 읽어 한 번만 바뀔 수 있다 | 읽고 쓰는 사이가 짧아 사람의 누름으로는 일어나기 어렵다고 본다. 순서를 세우려면 service worker에 상태를 둬야 해서 그대로 둔다 |
 | 글자 크기 0이 화면 읽기 프로그램에 영향을 준다 | 원래 글은 그대로 읽히고 `::before`와 `::after`의 글은 대체 글을 비워 읽히지 않게 한다. Chrome 151의 접근성 트리에서 원래 글 전체가 글자 노드 하나로 드러나는 것을 확인했다. 통합 시험이 이것을 본다 |
 | 사용자가 제타의 글자 크기를 바꾼다 | 표시를 다시 붙일 때마다 접혀 보이지 않는 지문에서 글자 크기를 다시 읽는다. 화면의 지문이 모두 접혀 있으면 앞서 읽은 값을 쓴다 |
 | 같은 iframe 주소를 다른 서비스가 쓴다 | 바깥 페이지가 제타가 아니면 아무것도 하지 않는다 |
