@@ -3,8 +3,9 @@ import { distanceFromCenter } from '../core/geometry';
 import { foldPiece } from '../core/sentence';
 import { parseSettings } from '../core/settings';
 import { findPieces, findScroller, holderOf, isZetaChatFrame } from '../zeta/chat-dom';
+import { guarded, onGuardedFailure } from './guard';
 import { clearAll, markRoot, syncHolder, type PieceMark, type PieceMetrics } from './marks';
-import { keepInPlace } from './place';
+import { keepInPlace, stopKeepingInPlace } from './place';
 import { onClick, onKeydown } from './press';
 
 type MarksByHolder = Map<HTMLElement, PieceMark[]>;
@@ -78,9 +79,9 @@ function holderNearCenter(scroller: HTMLElement): HTMLElement | null {
   return nearest;
 }
 
-function keepViewInPlace(action: () => void): void {
+function keepViewInPlace(change: () => void): void {
   const scroller = findScroller(document);
-  keepInPlace(scroller === null ? null : holderNearCenter(scroller), scroller, action);
+  keepInPlace(scroller === null ? null : holderNearCenter(scroller), scroller, change);
 }
 
 function turnOn(): void {
@@ -112,23 +113,15 @@ function giveUp(error: unknown): void {
   console.warn('zeta-fold stopped:', error instanceof Error ? error.name : 'unknown');
   try {
     observer?.disconnect();
+    stopKeepingInPlace();
     clearAll(document);
   } catch {
     return;
   }
 }
 
-function guarded<Args extends unknown[]>(callback: (...args: Args) => void): (...args: Args) => void {
-  return (...args) => {
-    try {
-      callback(...args);
-    } catch (error) {
-      giveUp(error);
-    }
-  };
-}
-
 function start(): void {
+  onGuardedFailure(giveUp);
   document.addEventListener('click', guarded(onClick));
   document.addEventListener('keydown', guarded(onKeydown));
   chrome.storage.onChanged.addListener(

@@ -1,34 +1,54 @@
 import { scrollCorrection } from '../core/geometry';
+import { guarded } from './guard';
 
 const SETTLE_FRAMES = 10;
+
+let stopCurrent: () => void = () => undefined;
+
+export function stopKeepingInPlace(): void {
+  stopCurrent();
+}
 
 export function keepInPlace(
   element: HTMLElement | null,
   scroller: HTMLElement | null,
-  action: () => void,
+  change: () => void,
 ): void {
+  stopCurrent();
   if (element === null || scroller === null) {
-    action();
+    change();
     return;
   }
-  const topBefore = element.getBoundingClientRect().top;
+  const wantedTop = element.getBoundingClientRect().top;
+  let framesLeft = SETTLE_FRAMES;
   const correct = (): void => {
     if (element.isConnected) {
-      scroller.scrollTop += scrollCorrection(topBefore, element.getBoundingClientRect().top);
+      scroller.scrollTop += scrollCorrection(wantedTop, element.getBoundingClientRect().top);
     }
   };
-  const afterListLayout = new ResizeObserver(correct);
-  let frames = 0;
-  const eachFrame = (): void => {
-    correct();
+  const afterListLayout = new ResizeObserver(guarded(correct));
+  const hearNextLayout = (): void => {
     afterListLayout.disconnect();
-    frames += 1;
-    if (frames < SETTLE_FRAMES) {
-      afterListLayout.observe(element);
-      requestAnimationFrame(eachFrame);
-    }
+    afterListLayout.observe(element);
   };
-  action();
-  afterListLayout.observe(element);
+  const eachFrame = guarded((): void => {
+    if (framesLeft === 0) {
+      return;
+    }
+    correct();
+    framesLeft -= 1;
+    if (framesLeft === 0) {
+      afterListLayout.disconnect();
+      return;
+    }
+    hearNextLayout();
+    requestAnimationFrame(eachFrame);
+  });
+  stopCurrent = (): void => {
+    framesLeft = 0;
+    afterListLayout.disconnect();
+  };
+  change();
+  hearNextLayout();
   requestAnimationFrame(eachFrame);
 }
