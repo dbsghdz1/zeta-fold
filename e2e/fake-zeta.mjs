@@ -2,6 +2,14 @@ import { CHAT_HTML } from '../src/zeta/chat-fixture.ts';
 import { sleep } from './cdp.mjs';
 
 export const FRAME_HOST = 'frame.pingpong.ai';
+
+export const FIXTURE_PIECES = 5;
+export const FOLDED_FIRST_SENTENCES = [
+  '늦은 오후의 동아리방에는 히터 돌아가는 소리만 낮게 깔려 있었다.',
+  '서윤은 팔짱을 낀 채 창가에 기대어 있었다.',
+  '도현이 의자를 끌어당겨 둘 사이에 앉았다.',
+  '하린은 구석 자리에서 이어폰 한쪽을 빼고 세 사람을 번갈아 바라보았다.',
+];
 const FRAME_URL = `https://${FRAME_HOST}/v2/index.html`;
 
 const FRAME_STYLE = 'body{margin:0;background:#111;color:#fff;font-size:15px}em{font-size:15px;line-height:1.3em}';
@@ -81,24 +89,19 @@ export const inFrame = (fn, ...args) =>
   `(${fn.toString()})(${args.map((arg) => JSON.stringify(arg)).join(', ')})`;
 
 export function readFrameState() {
-  const firstSentence = (text) => {
-    const match = text.match(/^.*?[.!?…]+(?=\s|$)/s);
-    return match ? match[0] : text;
-  };
   const count = (selector) => document.querySelectorAll(selector).length;
   const all = [...document.querySelectorAll('em')];
   const theirs = all.filter((em) => !em.closest('.bg-bubble-user'));
   const mine = all.filter((em) => em.closest('.bg-bubble-user'));
   const marked = theirs.filter((em) => em.hasAttribute('data-zf-first'));
-  const hasRest = (em) => em.textContent.slice(firstSentence(em.textContent).length).trim() !== '';
   const sample = marked[0];
   const first = theirs[0];
   return {
     origins: [...location.ancestorOrigins],
     on: document.documentElement.hasAttribute('data-zf-on'),
     pieces: theirs.length,
-    expected: theirs.filter(hasRest).length,
     marked: marked.length,
+    firstSentences: marked.map((em) => em.getAttribute('data-zf-first')),
     mineMarked: mine.filter((em) => em.hasAttribute('data-zf-first')).length,
     zf: count('[data-zf-first],[data-zf-last],[data-zf-open],[data-zf-on]'),
     open: count('[data-zf-open]'),
@@ -163,6 +166,50 @@ export function readFirstFolded() {
   return { whole: em.textContent, firstSentence: em.getAttribute('data-zf-first') };
 }
 
+export function readActionOnlyBubble() {
+  const bubble = [...document.querySelectorAll('.message-context-menu-trigger')].find((candidate) => {
+    const chat = candidate.querySelector('.chat');
+    const pieces = [...candidate.querySelectorAll('em')];
+    const name = candidate.closest('.flex-row')?.querySelector('span');
+    const onlyPieces = pieces.map((em) => em.textContent).join('') === chat?.textContent;
+    return Boolean(name) && pieces.length > 0 && onlyPieces;
+  });
+  if (!bubble) return { found: false };
+  const piece = bubble.querySelector('em');
+  const name = bubble.closest('.flex-row').querySelector('span');
+  return {
+    found: true,
+    folded: getComputedStyle(piece).fontSize === '0px',
+    shown: getComputedStyle(piece, '::before').content,
+    bubbleHeight: bubble.getBoundingClientRect().height,
+    nameHeight: name.getBoundingClientRect().height,
+  };
+}
+
+export async function breakContentScript(cdp, frame, extensionName) {
+  const contexts = [];
+  const warnings = [];
+  cdp.on('Runtime.executionContextCreated', (params, sessionId) => {
+    if (sessionId === frame.sessionId) contexts.push(params.context);
+  });
+  cdp.on('Runtime.consoleAPICalled', (params, sessionId) => {
+    if (sessionId === frame.sessionId && params.type === 'warning') {
+      warnings.push(params.args.map((arg) => String(arg.value)).join(' '));
+    }
+  });
+  await cdp.send('Runtime.enable', {}, frame.sessionId);
+  await sleep(300);
+  const ours = contexts.find(
+    (context) => context.auxData?.type === 'isolated' && context.name === extensionName,
+  );
+  if (!ours) return { broken: false, warnings };
+  await cdp.evaluate(
+    { sessionId: frame.sessionId, contextId: ours.id },
+    `(() => { Element.prototype.setAttribute = () => { throw new TypeError('broken on purpose'); }; return true; })()`,
+  );
+  return { broken: true, warnings };
+}
+
 export async function readSpokenTexts(cdp, frame) {
   await cdp.send('Accessibility.enable', {}, frame.sessionId);
   const { nodes } = await cdp.send('Accessibility.getFullAXTree', {}, frame.sessionId);
@@ -172,15 +219,15 @@ export async function readSpokenTexts(cdp, frame) {
 }
 
 export function appendLateBubble() {
-  const paragraph = document.querySelector('em[data-zf-first]').closest('p');
-  const copy = paragraph.cloneNode(true);
-  copy.querySelectorAll('*').forEach((node) => {
+  const row = document.querySelector('.self-start em[data-zf-first]').closest('.flex-row');
+  const copy = row.cloneNode(true);
+  for (const node of [copy, ...copy.querySelectorAll('*')]) {
     for (const attribute of [...node.attributes]) {
       if (attribute.name !== 'class') node.removeAttribute(attribute.name);
     }
-  });
+  }
   copy.id = 'late';
-  paragraph.parentElement.appendChild(copy);
+  row.parentElement.appendChild(copy);
 }
 
 export function readLateBubble() {
@@ -189,6 +236,7 @@ export function readLateBubble() {
   return {
     marked: em.hasAttribute('data-zf-first'),
     lastCount: bubble.querySelectorAll('em[data-zf-last]').length,
+    bubbleIsNew: document.getElementById('late').contains(bubble),
   };
 }
 
@@ -196,14 +244,51 @@ export async function streamLateBubble() {
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const em = document.querySelector('#late em');
   const node = em.firstChild;
+  const startedFolded = em.hasAttribute('data-zf-first');
 
   node.nodeValue = '문장이 아직 끝나지 않은';
   await wait(250);
-  const mid = em.hasAttribute('data-zf-first');
+  const foldedMidSentence = em.hasAttribute('data-zf-first');
 
   node.nodeValue = '문장이 끝났다. 다음 문장이 나오는 중';
   await wait(250);
-  return { mid, end: em.getAttribute('data-zf-first') };
+  return { startedFolded, foldedMidSentence, end: em.getAttribute('data-zf-first') };
+}
+
+export async function pressSecondPieceInScroller() {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const style = document.createElement('style');
+  style.textContent =
+    '.overflow-y-auto{display:flex;flex-direction:column-reverse;overflow-y:auto;overflow-anchor:none;height:260px}' +
+    '.message-context-menu-trigger{max-width:230px}';
+  document.head.appendChild(style);
+
+  const bubble = [...document.querySelectorAll('.message-context-menu-trigger')].find(
+    (candidate) => candidate.querySelectorAll('em').length === 2,
+  );
+  const [first, second] = bubble.querySelectorAll('em');
+  second.firstChild.nodeValue =
+    '그러고는 슬쩍 서윤의 눈치를 살폈다. 아무도 웃지 않았다. 도현은 머쓱하게 대본을 내려놓고 자리에 앉았다.';
+  await wait(300);
+  bubble.scrollIntoView({ block: 'center' });
+  await wait(200);
+
+  const scroller = bubble.closest('.overflow-y-auto');
+  const top = (element) => element.getClientRects()[0].top;
+  const before = { bubble: top(bubble), first: top(first), second: top(second) };
+  const bothFolded = first.hasAttribute('data-zf-first') && second.hasAttribute('data-zf-first');
+  second.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 0, clientY: 0 }));
+  await wait(400);
+  const after = { bubble: top(bubble), first: top(first), second: top(second) };
+
+  const ascent = before.first - before.bubble - (after.first - after.bubble);
+  return {
+    scrollable: scroller.scrollHeight > scroller.clientHeight,
+    bothFolded,
+    open: bubble.hasAttribute('data-zf-open'),
+    grewAbove: after.second + ascent - after.bubble - (before.second - before.bubble),
+    pressedLineMoved: after.second + ascent - before.second,
+  };
 }
 
 export function removeLateBubble() {

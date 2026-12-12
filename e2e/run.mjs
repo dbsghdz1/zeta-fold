@@ -4,12 +4,17 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { connect, launchBrowser, sleep, stopBrowser } from './cdp.mjs';
 import {
+  FIXTURE_PIECES,
+  FOLDED_FIRST_SENTENCES,
   appendLateBubble,
+  breakContentScript,
   clickFirstFolded,
   clickTextThenFoldChip,
   inFrame,
   openFakeZeta,
   pressEnterThenSpace,
+  pressSecondPieceInScroller,
+  readActionOnlyBubble,
   readFirstFolded,
   readFrameState,
   readLateBubble,
@@ -51,6 +56,14 @@ function check(name, ok, detail) {
   results.push({ name, ok });
   const suffix = detail === undefined ? '' : ` ${JSON.stringify(detail)}`;
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${suffix}`);
+}
+
+function foldsWhatItShould(state) {
+  return (
+    state.on &&
+    state.pieces === FIXTURE_PIECES &&
+    JSON.stringify(state.firstSentences) === JSON.stringify(FOLDED_FIRST_SENTENCES)
+  );
 }
 
 function startBrowser(profileDir) {
@@ -153,13 +166,13 @@ async function checkTurningOnFolds(zeta, ext, base) {
   const s = await zeta.state();
   check(
     'AC-4 팝업 스위치를 켜면 열려 있는 방이 바로 접힌다',
-    s.on && s.marked === s.expected && s.marked > 0,
-    { pieces: s.pieces, expected: s.expected, marked: s.marked },
+    foldsWhatItShould(s),
+    { pieces: s.pieces, firstSentences: s.firstSentences },
   );
   check('AC-13 내 메시지의 지문은 접히지 않는다', s.mineMarked === 0, { mineMarked: s.mineMarked });
   check(
     'AC-6 문장이 하나뿐인 지문은 접히지 않는다',
-    s.expected < s.pieces && s.marked === s.expected,
+    s.marked < s.pieces && s.marked === FOLDED_FIRST_SENTENCES.length,
     { pieces: s.pieces, marked: s.marked },
   );
   check(
@@ -171,6 +184,12 @@ async function checkTurningOnFolds(zeta, ext, base) {
     '접는 동안 노드 수와 글자 수가 그대로다',
     s.nodes === base.nodes && s.text === base.text,
     { nodes: s.nodes, text: s.text },
+  );
+  const alone = await zeta.run(readActionOnlyBubble);
+  check(
+    'AC-12 지문만 있는 말풍선은 이름과 첫 문장을 보이며 남는다',
+    alone.found && alone.folded && String(alone.shown).includes('…') && alone.bubbleHeight > 0 && alone.nameHeight > 0,
+    alone,
   );
   const stored = await ext(STORED);
   const badge = await ext(BADGE);
@@ -187,7 +206,7 @@ async function checkOpeningAndClosing(zeta) {
   const s = await zeta.state();
   check(
     'AC-7 접힌 지문을 누르면 그 말풍선만 펼쳐진다',
-    s.open === 1 && s.marked === s.expected,
+    s.open === 1 && foldsWhatItShould(s),
     { open: s.open },
   );
 
@@ -208,7 +227,9 @@ async function checkOpeningAndClosing(zeta) {
       keys.prevented.every(Boolean),
     keys,
   );
-  check('AC-15 제타의 메시지 메뉴를 막는 role을 조각에 붙이지 않는다', keys.role === null, { role: keys.role });
+  check('AC-15의 전제: 제타의 메시지 메뉴를 막는 role을 조각에 붙이지 않는다', keys.role === null, {
+    role: keys.role,
+  });
 
   const folded = await zeta.run(readFirstFolded);
   const spoken = await zeta.spokenTexts();
@@ -225,15 +246,15 @@ async function checkLateAndStreamedBubbles(zeta) {
   await sleep(400);
   const late = await zeta.run(readLateBubble);
   check(
-    'AC-11 나중에 그려진 지문도 접히고 「접기」 자리는 말풍선에 하나다',
-    late.marked && late.lastCount === 1,
+    'AC-11 나중에 그려진 말풍선의 지문도 접히고 「접기」 자리는 말풍선에 하나다',
+    late.marked && late.lastCount === 1 && late.bubbleIsNew,
     late,
   );
 
   const streamed = await zeta.run(streamLateBubble);
   check(
-    'AC-9 글자가 이어 나올 때 첫 문장이 끝나고 다음 글이 오면 접힌다',
-    streamed.mid === false && streamed.end === '문장이 끝났다.',
+    'AC-9 흉내: 글자가 이어 붙을 때 첫 문장이 끝나고 다음 글이 오면 접힌다',
+    streamed.startedFolded && streamed.foldedMidSentence === false && streamed.end === '문장이 끝났다.',
     streamed,
   );
   await zeta.run(removeLateBubble);
@@ -247,6 +268,39 @@ async function checkNonZetaPageIsUntouched(cdp) {
     '제타가 아닌 페이지에 든 같은 iframe은 건드리지 않는다',
     state !== null && state.zf === 0 && state.origins[0] === 'https://not-zeta.test',
     state && { origins: state.origins, zf: state.zf },
+  );
+}
+
+async function checkPressedLineStaysPut(cdp) {
+  const frame = await openFakeZeta(cdp, ROOM_URL);
+  const pressed = await cdp.evaluate(frame, inFrame(pressSecondPieceInScroller));
+  check(
+    'AC-14 조각이 둘인 말풍선에서 아래 조각을 눌러도 누른 줄이 제자리에 있다',
+    pressed.scrollable &&
+      pressed.bothFolded &&
+      pressed.open &&
+      pressed.grewAbove > 10 &&
+      Math.abs(pressed.pressedLineMoved) < 1,
+    pressed,
+  );
+}
+
+async function checkFailureLeavesZetaClean(cdp) {
+  const frame = await openFakeZeta(cdp, ROOM_URL);
+  const before = await cdp.evaluate(frame, inFrame(readFrameState));
+  const { broken, warnings } = await breakContentScript(cdp, frame, EXTENSION_NAME);
+  await cdp.evaluate(frame, inFrame(appendLateBubble));
+  await sleep(500);
+  const after = await cdp.evaluate(frame, inFrame(readFrameState));
+  check(
+    'AC-18 확장 코드에서 오류가 나면 붙인 것을 모두 떼고 멈춘다',
+    broken && before.marked > 0 && after.zf === 0 && after.plainFontSize === '15px',
+    { broken, markedBefore: before.marked, zfAfter: after.zf, font: after.plainFontSize },
+  );
+  check(
+    'AC-19 오류 로그에는 오류의 이름만 남는다',
+    warnings.length === 1 && warnings[0] === 'zeta-fold stopped: TypeError',
+    { warnings },
   );
 }
 
@@ -281,7 +335,7 @@ async function checkShortcutToggles(cdp, zeta, ext, base) {
   s = await zeta.state();
   check(
     'AC-2 단축키 명령을 다시 받으면 켜지고 배지와 팝업 스위치가 따라온다',
-    s.on && s.marked === s.expected && (await ext(BADGE)) === 'ON' && (await ext(TOGGLE_CHECKED)) === true,
+    foldsWhatItShould(s) && (await ext(BADGE)) === 'ON' && (await ext(TOGGLE_CHECKED)) === true,
     { marked: s.marked },
   );
 }
@@ -301,7 +355,7 @@ async function checkSettingsSurviveRestart(cdp, profileDir, served) {
   const toggle = await reopened.evaluate(popup, TOGGLE_CHECKED);
   check(
     'AC-5 브라우저를 닫았다 열어도 켜진 채로 방이 접혀 열린다',
-    state !== null && state.on && state.marked === state.expected && badge === 'ON' && toggle === true,
+    state !== null && foldsWhatItShould(state) && badge === 'ON' && toggle === true,
     state && { marked: state.marked, badge },
   );
   return reopened;
@@ -340,6 +394,8 @@ async function runChecks(profileDir) {
     await checkOpeningAndClosing(zeta);
     await checkLateAndStreamedBubbles(zeta);
     await checkNonZetaPageIsUntouched(cdp);
+    await checkPressedLineStaysPut(cdp);
+    await checkFailureLeavesZetaClean(cdp);
     await checkShortcutToggles(cdp, zeta, ext, base);
     cdp = await checkSettingsSurviveRestart(cdp, profileDir, served);
     checkOnlyThreeHostsWereServed(served);
