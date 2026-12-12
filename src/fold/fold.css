@@ -1,0 +1,34 @@
+html[data-zf-on] em[data-zf-first]:not([data-zf-open] *) {
+  font-size: 0;
+  cursor: pointer;
+  outline: none;
+}
+html[data-zf-on] em[data-zf-first]:not([data-zf-open] *)::before {
+  content: attr(data-zf-first) " \2026" / "";
+  font-size: var(--zf-font-size);
+  line-height: var(--zf-line-height);
+  border-radius: 4px;
+}
+html[data-zf-on] em[data-zf-first]:not([data-zf-open] *):hover::before,
+html[data-zf-on] em[data-zf-first]:not([data-zf-open] *):focus-visible::before {
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-zf-on] em[data-zf-first]:not([data-zf-open] *):focus-visible::before {
+  outline: 1px solid rgba(255, 255, 255, 0.5);
+}
+html[data-zf-on] [data-zf-open] em[data-zf-first]:focus-visible {
+  outline: 1px solid rgba(255, 255, 255, 0.5);
+  outline-offset: 2px;
+}
+html[data-zf-on] [data-zf-open] em[data-zf-last]::after {
+  content: "접기" / "";
+  margin-left: 6px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-style: normal;
+  color: #a1a1aa;
+  border: 1px solid #52525b;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
