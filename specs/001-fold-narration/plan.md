@@ -123,7 +123,7 @@ export function scrollCorrection(topBefore: number, topAfter: number): number;
 
 - `firstSentence`는 처음 나오는 마침표, 물음표, 느낌표, 말줄임표 묶음까지를 돌려준다. 그 뒤가 공백이거나 글의 끝일 때만 문장의 끝으로 본다. 그런 곳이 없으면 글 전체를 돌려준다.
 - `foldPiece`는 첫 문장 뒤에 공백 말고 남는 글이 없으면 `keep`이다. 문장이 하나뿐인 조각과, 아직 첫 문장이 끝나지 않은 나오는 중의 조각이 여기에 든다.
-- `isOnRefold`는 누른 자리가 마지막 글자 줄의 오른쪽 끝보다 오른쪽이고 조각 상자 안이면 참이다. 「접기」는 `::after`라서 누른 대상으로는 가릴 수 없다.
+- `isOnRefold`는 누른 자리가 조각 상자 안이면서, 마지막 글자 줄의 오른쪽이거나 마지막 글자 줄보다 아래이면 참이다. 「접기」는 `::after`라서 누른 대상으로는 가릴 수 없다. 자리가 모자라면 「접기」가 다음 줄로 넘어가므로 아래쪽도 본다.
 - `scrollCorrection`은 기준 요소가 움직인 만큼을 돌려준다. fold가 그 값을 스크롤 위치에 더한다.
 
 ## chat-dom 함수
@@ -138,6 +138,31 @@ export function holderOf(piece: Element): HTMLElement | null;
 - `findPieces`는 내 메시지를 뺀 말풍선과 내레이션 블록 안의 `em`만 돌려준다.
 - `holderOf`는 조각이 든 말풍선이나 내레이션 블록을 돌려준다. spec에서 말한 펴는 단위다.
 - 찾지 못하면 `null`이나 빈 배열을 돌려준다. 오류를 던지지 않는다.
+
+## marks 함수
+
+```ts
+export interface PieceMetrics {
+  fontSize: string;
+  lineHeight: string;
+}
+export interface PieceMark {
+  piece: HTMLElement;
+  first: string | null;
+}
+
+export function setRoot(html: HTMLElement, on: boolean, metrics: PieceMetrics | null): void;
+export function syncHolder(holder: HTMLElement, marks: readonly PieceMark[]): void;
+export function setOpen(holder: HTMLElement, open: boolean): void;
+export function isOpen(holder: HTMLElement): boolean;
+export function markedPieceFrom(target: EventTarget | null): HTMLElement | null;
+export function isLastMarked(piece: HTMLElement): boolean;
+export function clearAll(doc: Document): void;
+```
+
+- `syncHolder`는 말풍선 하나의 조각들에 표시를 맞춘다. `first`가 `null`인 조각에서는 표시를 뗀다. 값이 이미 같으면 다시 쓰지 않는다.
+- 요소는 인자로 받는다. 제타의 클래스 이름을 쓰지 않는다.
+- `clearAll`은 확장이 붙인 것을 모두 뗀다. 지문 접기를 끄거나 오류가 났을 때 부른다.
 
 ## 상태가 사는 곳
 
@@ -155,7 +180,7 @@ export function holderOf(piece: Element): HTMLElement | null;
 1. fold가 `isZetaChatFrame`을 확인한다. 아니면 아무것도 하지 않는다.
 2. 설정을 읽는다. 꺼져 있으면 저장소가 바뀌기를 기다리기만 한다.
 3. 켜져 있으면 `html`에 `data-zf-on`과 스타일 변수를 붙이고, `findPieces`로 찾은 조각마다 `foldPiece`의 결과대로 표시를 붙인다.
-4. 스크롤 영역의 변화를 지켜본다. 요소가 새로 그려지거나 글자가 바뀌면 다음 화면 갱신 때 한 번만 표시를 다시 붙인다.
+4. 문서 본문의 변화를 지켜본다. 요소가 새로 그려지거나 글자가 바뀌면 다음 화면 갱신 때 한 번만 표시를 다시 붙인다. 속성의 변화는 지켜보지 않으므로 확장이 붙인 표시가 다시 일을 일으키지 않는다.
 
 단축키를 눌렀을 때
 
@@ -168,6 +193,7 @@ export function holderOf(piece: Element): HTMLElement | null;
 1. fold가 누른 대상에서 가장 가까운 `em[data-zf-first]`와 그 말풍선을 찾는다.
 2. 말풍선이 접혀 있으면 `data-zf-open`을 붙인다.
 3. 펼쳐져 있고 `isOnRefold`가 참이면 `data-zf-open`을 뗀다. 키보드의 Enter와 Space는 접힘과 펼침을 뒤집는다.
+4. 펴거나 접기 전에 그 말풍선의 위쪽 위치를 재 두고, 목록이 자리를 잡으면 `scrollCorrection`만큼 스크롤을 옮긴다. 글을 드래그해 고른 뒤의 누름은 무시한다.
 
 ## 기술 선택
 
@@ -179,7 +205,7 @@ export function holderOf(piece: Element): HTMLElement | null;
 | 켜고 끄는 신호 | `chrome.storage.local`과 변화 듣기 | 팝업, 단축키, 여러 탭이 같은 길로 간다. 메시지 타입이 필요 없다 | `chrome.tabs.sendMessage`: iframe을 골라 보내야 하고 `tabs` 권한이 든다 |
 | 단축키 | manifest의 `commands` | 포커스가 iframe 안에 있어도 동작한다. 사용자가 크롬 설정에서 바꿀 수 있다 | content script에서 키 듣기: 바깥 페이지와 iframe에 따로 달아야 하고, 글을 입력하는 중의 키와 부딪힌다 |
 | 아이콘 표시 | `chrome.action`의 배지 글자 | 권한이 들지 않는다 | 화면 안에 표시 띄우기: 제타 화면에 노드를 넣어야 한다 |
-| 화면 변화 듣기 | 스크롤 영역에 `MutationObserver` 하나, 화면 갱신마다 한 번으로 묶음 | 목록이 묶음을 새로 그리는 것과 답변이 나오는 것을 한 길로 처리한다 | 주기적으로 다시 훑기: 접히기 전 모습이 잠깐 보인다 |
+| 화면 변화 듣기 | 문서 본문에 `MutationObserver` 하나, 화면 갱신마다 한 번으로 묶음 | 목록이 묶음을 새로 그리는 것과 답변이 나오는 것을 한 길로 처리한다. 방을 막 열어 스크롤 영역이 아직 없을 때도 놓치지 않는다 | 스크롤 영역만 지켜보기: 영역이 그려지기 전에는 걸 곳이 없다. 주기적으로 다시 훑기: 접히기 전 모습이 잠깐 보인다 |
 | 언어와 빌드 | TypeScript, esbuild로 진입점 셋을 묶는다 | content script는 정적 import를 못 쓰므로 묶어야 한다. 설정 파일 하나로 끝난다 | WXT, Vite 플러그인: 편하지만 감춰진 동작이 많아 면접에서 고칠 때 설명할 것이 늘어난다 |
 | 화면 | 프레임워크 없이 HTML과 TypeScript | 팝업에 스위치가 하나다 | React |
 | 테스트 | Vitest로 `src/core` 전부 | 판단이 순수 함수에 있어 브라우저 없이 검증된다 | |
