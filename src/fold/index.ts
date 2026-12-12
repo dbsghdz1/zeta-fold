@@ -1,8 +1,9 @@
 import { STORAGE_KEY, type Settings } from '../shared/contracts';
+import { distanceFromCenter } from '../core/geometry';
 import { foldPiece } from '../core/sentence';
 import { parseSettings } from '../core/settings';
 import { findPieces, findScroller, holderOf, isZetaChatFrame } from '../zeta/chat-dom';
-import { clearAll, setRoot, syncHolder, type PieceMark, type PieceMetrics } from './marks';
+import { clearAll, markRoot, syncHolder, type PieceMark, type PieceMetrics } from './marks';
 import { keepInPlace } from './place';
 import { onClick, onKeydown } from './press';
 
@@ -44,7 +45,7 @@ function sync(): void {
     return;
   }
   const byHolder = collectMarks();
-  setRoot(document.documentElement, true, readMetrics(byHolder));
+  markRoot(document.documentElement, readMetrics(byHolder));
   for (const [holder, marks] of byHolder) {
     syncHolder(holder, marks);
   }
@@ -63,20 +64,12 @@ function scheduleSync(): void {
   );
 }
 
-function distanceFromCenter(holder: HTMLElement, view: DOMRect): number {
-  const box = holder.getBoundingClientRect();
-  if (box.bottom < view.top || box.top > view.bottom) {
-    return Infinity;
-  }
-  return Math.abs((box.top + box.bottom) / 2 - (view.top + view.bottom) / 2);
-}
-
 function holderNearCenter(scroller: HTMLElement): HTMLElement | null {
   const view = scroller.getBoundingClientRect();
   let nearest: HTMLElement | null = null;
   let nearestDistance = Infinity;
   for (const holder of collectMarks().keys()) {
-    const distance = distanceFromCenter(holder, view);
+    const distance = distanceFromCenter(holder.getBoundingClientRect(), view);
     if (distance < nearestDistance) {
       nearest = holder;
       nearestDistance = distance;
@@ -121,7 +114,7 @@ function giveUp(error: unknown): void {
     observer?.disconnect();
     clearAll(document);
   } catch {
-    enabled = false;
+    return;
   }
 }
 

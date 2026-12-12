@@ -10,6 +10,11 @@ export interface Box {
   bottom: number;
 }
 
+export interface Span {
+  top: number;
+  bottom: number;
+}
+
 export function isOnRefold(point: Point, lastTextLine: Box, piece: Box): boolean {
   const inPiece =
     point.x >= piece.left &&
@@ -32,4 +37,11 @@ export function scrollCorrection(topBefore: number, topAfter: number): number {
     return 0;
   }
   return topAfter - topBefore;
+}
+
+export function distanceFromCenter(box: Span, view: Span): number {
+  if (box.bottom < view.top || box.top > view.bottom) {
+    return Infinity;
+  }
+  return Math.abs((box.top + box.bottom) / 2 - (view.top + view.bottom) / 2);
 }

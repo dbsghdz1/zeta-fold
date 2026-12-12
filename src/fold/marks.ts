@@ -4,7 +4,7 @@ const LAST_ATTR = 'data-zf-last';
 const OPEN_ATTR = 'data-zf-open';
 const FONT_SIZE_VAR = '--zf-font-size';
 const LINE_HEIGHT_VAR = '--zf-line-height';
-const PIECE_SELECTOR = `em[${FIRST_ATTR}]`;
+const MARKED_PIECE = `em[${FIRST_ATTR}]`;
 
 export interface PieceMetrics {
   fontSize: string;
@@ -40,15 +40,15 @@ function dropPieceAttrs(piece: Element): void {
   dropAttr(piece, 'tabindex');
 }
 
-export function setRoot(html: HTMLElement, on: boolean, metrics: PieceMetrics | null): void {
-  if (on) {
-    writeAttr(html, ROOT_ATTR, '');
-    if (metrics !== null) {
-      writeVar(html, FONT_SIZE_VAR, metrics.fontSize);
-      writeVar(html, LINE_HEIGHT_VAR, metrics.lineHeight);
-    }
-    return;
+export function markRoot(html: HTMLElement, metrics: PieceMetrics | null): void {
+  writeAttr(html, ROOT_ATTR, '');
+  if (metrics !== null) {
+    writeVar(html, FONT_SIZE_VAR, metrics.fontSize);
+    writeVar(html, LINE_HEIGHT_VAR, metrics.lineHeight);
   }
+}
+
+export function unmarkRoot(html: HTMLElement): void {
   dropAttr(html, ROOT_ATTR);
   html.style.removeProperty(FONT_SIZE_VAR);
   html.style.removeProperty(LINE_HEIGHT_VAR);
@@ -103,7 +103,7 @@ export function markedPieceFrom(target: EventTarget | null): HTMLElement | null 
   if (start === null) {
     return null;
   }
-  const piece = start.closest(PIECE_SELECTOR);
+  const piece = start.closest(MARKED_PIECE);
   return piece instanceof HTMLElement ? piece : null;
 }
 
@@ -118,5 +118,5 @@ export function clearAll(doc: Document): void {
   for (const holder of doc.querySelectorAll(`[${OPEN_ATTR}]`)) {
     dropAttr(holder, OPEN_ATTR);
   }
-  setRoot(doc.documentElement, false, null);
+  unmarkRoot(doc.documentElement);
 }

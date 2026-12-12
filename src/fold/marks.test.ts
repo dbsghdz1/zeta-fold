@@ -5,10 +5,11 @@ import {
   clearAll,
   isLastMarked,
   isOpen,
+  markRoot,
   markedPieceFrom,
   setOpen,
-  setRoot,
   syncHolder,
+  unmarkRoot,
   type PieceMark,
 } from './marks';
 
@@ -71,33 +72,33 @@ beforeEach(() => {
   document.documentElement.removeAttribute('data-zf-on');
 });
 
-describe('setRoot', () => {
+describe('markRoot와 unmarkRoot', () => {
   it('켜면 속성과 두 변수를 붙인다', () => {
-    setRoot(document.documentElement, true, METRICS);
+    markRoot(document.documentElement, METRICS);
     expect(document.documentElement.hasAttribute('data-zf-on')).toBe(true);
     expect(document.documentElement.style.getPropertyValue('--zf-font-size')).toBe('14px');
     expect(document.documentElement.style.getPropertyValue('--zf-line-height')).toBe('18.2px');
   });
 
   it('metrics가 null이면 변수를 그대로 둔다', () => {
-    setRoot(document.documentElement, true, METRICS);
-    setRoot(document.documentElement, true, null);
+    markRoot(document.documentElement, METRICS);
+    markRoot(document.documentElement, null);
     expect(document.documentElement.style.getPropertyValue('--zf-font-size')).toBe('14px');
   });
 
   it('끄면 속성과 두 변수를 뗀다', () => {
-    setRoot(document.documentElement, true, METRICS);
-    setRoot(document.documentElement, false, null);
+    markRoot(document.documentElement, METRICS);
+    unmarkRoot(document.documentElement);
     expect(document.documentElement.hasAttribute('data-zf-on')).toBe(false);
     expect(document.documentElement.style.getPropertyValue('--zf-font-size')).toBe('');
     expect(document.documentElement.style.getPropertyValue('--zf-line-height')).toBe('');
   });
 
   it('같은 값으로 다시 부르면 html을 다시 쓰지 않는다', () => {
-    setRoot(document.documentElement, true, METRICS);
+    markRoot(document.documentElement, METRICS);
     const observer = new MutationObserver(() => {});
     observer.observe(document.documentElement, { attributes: true });
-    setRoot(document.documentElement, true, METRICS);
+    markRoot(document.documentElement, METRICS);
     expect(observer.takeRecords()).toHaveLength(0);
     observer.disconnect();
   });
@@ -182,7 +183,7 @@ describe('syncHolder', () => {
   it('붙이는 동안 요소 수와 글자 노드가 그대로다', () => {
     const elementsBefore = document.querySelectorAll('*').length;
     const textsBefore = textNodes();
-    setRoot(document.documentElement, true, METRICS);
+    markRoot(document.documentElement, METRICS);
     markAll();
     const { holder } = twoPieceHolder();
     setOpen(holder, true);
@@ -279,7 +280,7 @@ describe('isLastMarked', () => {
 
 describe('clearAll', () => {
   it('붙인 속성과 변수를 모두 뗀다', () => {
-    setRoot(document.documentElement, true, METRICS);
+    markRoot(document.documentElement, METRICS);
     markAll();
     setOpen(twoPieceHolder().holder, true);
     expect(extensionAttributes()).toBeGreaterThan(0);
@@ -292,7 +293,7 @@ describe('clearAll', () => {
   it('뗀 뒤에 요소 수와 글자 노드가 처음과 같다', () => {
     const elementsBefore = document.querySelectorAll('*').length;
     const textsBefore = textNodes();
-    setRoot(document.documentElement, true, METRICS);
+    markRoot(document.documentElement, METRICS);
     markAll();
     clearAll(document);
     expect(document.querySelectorAll('*').length).toBe(elementsBefore);

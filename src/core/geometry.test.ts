@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isOnRefold, scrollCorrection, type Box, type Point } from './geometry';
+import {
+  distanceFromCenter,
+  isOnRefold,
+  scrollCorrection,
+  type Box,
+  type Point,
+} from './geometry';
 
 const piece: Box = { left: 0, top: 0, right: 200, bottom: 100 };
 const lastTextLine: Box = { left: 0, top: 60, right: 120, bottom: 80 };
@@ -99,5 +105,34 @@ describe('scrollCorrection', () => {
   it('Infinity이면 0이다', () => {
     expect(scrollCorrection(Number.POSITIVE_INFINITY, 100)).toBe(0);
     expect(scrollCorrection(100, Number.NEGATIVE_INFINITY)).toBe(0);
+  });
+});
+
+describe('distanceFromCenter', () => {
+  const view = { top: 0, bottom: 800 };
+
+  it('가운데에 걸친 상자는 0이다', () => {
+    expect(distanceFromCenter({ top: 300, bottom: 500 }, view)).toBe(0);
+  });
+
+  it('상자의 가운데와 화면 가운데 사이의 거리다', () => {
+    expect(distanceFromCenter({ top: 100, bottom: 200 }, view)).toBe(250);
+    expect(distanceFromCenter({ top: 600, bottom: 700 }, view)).toBe(250);
+  });
+
+  it('화면 위로 나간 상자는 Infinity다', () => {
+    expect(distanceFromCenter({ top: -200, bottom: -10 }, view)).toBe(Infinity);
+  });
+
+  it('화면 아래로 나간 상자는 Infinity다', () => {
+    expect(distanceFromCenter({ top: 810, bottom: 900 }, view)).toBe(Infinity);
+  });
+
+  it('일부만 화면에 걸친 상자는 거리를 돌려준다', () => {
+    expect(distanceFromCenter({ top: -100, bottom: 100 }, view)).toBe(400);
+  });
+
+  it('화면이 0에서 시작하지 않아도 같은 방식이다', () => {
+    expect(distanceFromCenter({ top: 150, bottom: 250 }, { top: 100, bottom: 500 })).toBe(100);
   });
 });
