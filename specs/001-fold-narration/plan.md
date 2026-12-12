@@ -1,0 +1,223 @@
+# plan 001: 지문 접기
+
+상태: 확정. 2026-12-13에 타입, 경계, 계약을 사람이 확정했다. 구현하다 어긋나면 이 문서를 먼저 고친다.
+spec: [spec.md](spec.md)
+
+## 관측한 사실
+
+2026-12-13에 제타 웹에서 읽기만 하며 확인했다. 자세한 기록은 [docs/research.md](../../docs/research.md)의 「화면 구조」에 있다.
+
+- 채팅 화면은 `https://frame.pingpong.ai/v2/index.html` iframe 안에 있다. 그 안에서 `location.ancestorOrigins`는 `https://zeta-ai.io` 하나다.
+- 메시지 하나는 `message-context-menu-trigger` 클래스가 붙은 말풍선 요소다. 인물의 말풍선은 `self-start`, 내 메시지는 `self-end`, 내레이션 블록은 `bg-gray-main` 클래스가 있다.
+- 지문은 말풍선 안의 `em`이고 글자 노드 하나만 가진다. 내 메시지 안에도 `em`이 있을 수 있다.
+- 대화 목록은 화면에 보이는 묶음만 그린다. 묶음을 새로 그리면 확장이 붙인 속성이 없는 새 요소가 온다.
+- `em`에 속성을 붙이고 스타일로 첫 문장만 보이게 해도 목록이 높이를 다시 재어 자리를 잡는다. 겹침과 빈틈은 0건이었다.
+- 전체를 접으면 보고 있던 자리가 움직인다. 시험에서는 267px 움직였고, 스크롤을 그만큼 옮기자 돌아왔다.
+- 말풍선 하나를 펼치면 그 말풍선의 위쪽 위치는 그대로다.
+- 말풍선을 왼쪽 버튼으로 눌러도 제타의 메뉴는 열리지 않았다.
+
+## 접는 방법
+
+제타의 글과 노드는 건드리지 않는다. 속성과 스타일 변수만 붙인다.
+
+1. 접을 수 있는 `em`에 첫 문장을 담은 속성을 붙인다.
+2. 확장의 스타일 파일이 그 `em`의 글자 크기를 0으로 만들고, `::before`에 속성에 담긴 첫 문장과 말줄임표를 보여 준다.
+3. 말풍선을 펼칠 때는 말풍선에 속성 하나를 붙인다. 스타일은 그 말풍선 안에는 적용되지 않는다.
+4. 「접기」는 펼친 말풍선의 마지막 지문 `em`에 `::after`로 그린다.
+5. 지문 접기를 끄면 붙인 속성을 모두 뗀다.
+
+이 방식의 불변 조건은 하나다. 확장이 제타의 화면에 노드를 넣거나 빼지 않고 글자를 바꾸지 않는다. 제타가 자기 요소를 고치거나 지울 때 확장 때문에 실패할 일이 없다.
+
+## 구조
+
+```mermaid
+flowchart LR
+  subgraph frame["frame.pingpong.ai iframe"]
+    fold["fold<br/>content script<br/>표시를 붙이고 누름을 처리한다"]
+    css["fold.css<br/>속성에 따라 접힌 모습을 그린다"]
+  end
+  bg["background<br/>service worker<br/>단축키를 받고 아이콘 표시를 바꾼다"]
+  popup["popup<br/>스위치와 단축키 안내"]
+  store[("chrome.storage.local")]
+  bg -- "Settings" --> store
+  popup -- "Settings" --> store
+  store -- "Settings" --> fold
+  store -- "Settings" --> bg
+  fold -- "속성" --> css
+```
+
+흐름은 한 방향이다. 단축키와 팝업은 설정을 저장소에 쓰기만 한다. fold와 background는 저장소가 바뀐 것을 듣고 따른다. 모듈끼리 직접 주고받는 메시지는 없다.
+
+## 모듈 경계
+
+| 모듈 | 실행 위치 | 하는 일 | 모르는 것 |
+|---|---|---|---|
+| `src/core/sentence.ts` | 어디서나 | 글에서 첫 문장을 찾고, 조각을 접을지 정한다 | 제타, 브라우저 |
+| `src/core/settings.ts` | 어디서나 | 저장된 값을 설정으로 읽고, 켜짐을 뒤집는다 | 브라우저 |
+| `src/core/geometry.ts` | 어디서나 | 누른 자리가 「접기」 위인지, 스크롤을 얼마나 옮길지 계산한다 | 제타, 브라우저 |
+| `src/zeta/chat-dom.ts` | iframe | 제타 화면에서 말풍선, 지문, 스크롤 영역을 찾는다. 제타의 클래스 이름을 아는 유일한 곳이다 | 설정, 접는 규칙 |
+| `src/fold/marks.ts` | iframe | 속성을 붙이고 뗀다. 속성 이름을 아는 유일한 TypeScript 파일이다 | 제타의 클래스 이름 |
+| `src/fold/index.ts` | iframe | 설정을 따르고, 화면이 바뀌면 표시를 다시 붙이고, 누름과 키를 처리하고, 보고 있던 자리를 지킨다 | 제타의 클래스 이름, 저장 형식 |
+| `src/fold/fold.css` | iframe | 속성에 따라 접힌 모습, 펼친 모습, 「접기」를 그린다 | 나머지 전부 |
+| `src/background/index.ts` | service worker | 단축키를 받으면 설정을 뒤집어 저장하고, 설정에 맞춰 아이콘 표시를 바꾼다 | 제타 화면 |
+| `src/popup` | 팝업 | 스위치로 설정을 바꾸고, 지금의 단축키를 보여 준다 | 제타 화면 |
+| `src/shared/contracts.ts` | 어디서나 | 경계를 넘는 타입과 이름, 기본 설정 | 구현 |
+
+## 계약
+
+경계를 넘는 것은 설정 하나와 단축키 이름 하나다.
+
+```ts
+export const STORAGE_KEY = 'settings';
+export const TOGGLE_FOLD_COMMAND = 'toggle-fold';
+export const ZETA_ORIGIN = 'https://zeta-ai.io';
+
+export interface Settings {
+  foldEnabled: boolean;
+}
+
+export const DEFAULT_SETTINGS: Settings = { foldEnabled: false };
+```
+
+- `Settings`는 `chrome.storage.local`의 `settings` 키에 둔다. 저장된 값이 없거나 모양이 다르면 기본값을 쓴다.
+- 쓰는 곳은 background와 popup이다. fold는 읽기만 한다.
+- 002에서 알림 설정이 `Settings`에 더해진다. 그래서 값 하나짜리지만 객체로 둔다.
+
+확장이 제타 화면에 붙이는 것도 계약이다. `marks.ts`와 `fold.css`가 같은 이름을 쓴다.
+
+| 붙는 곳 | 이름 | 뜻 |
+|---|---|---|
+| `html` | `data-zf-on` | 지문 접기가 켜져 있다 |
+| `html`의 스타일 변수 | `--zf-font-size`, `--zf-line-height` | 지문의 원래 글자 크기와 줄 높이 |
+| 지문 `em` | `data-zf-first` | 첫 문장. 이 속성이 있으면 접을 수 있는 조각이다 |
+| 지문 `em` | `data-zf-last` | 말풍선 안의 마지막 접을 수 있는 조각. 펼쳤을 때 「접기」가 여기에 그려진다 |
+| 지문 `em` | `role="button"`, `tabindex="0"`, `aria-expanded` | 키보드와 화면 읽기 프로그램 |
+| 말풍선 | `data-zf-open` | 이 말풍선의 지문은 펼쳐져 있다 |
+
+## core 함수
+
+```ts
+export function firstSentence(text: string): string;
+
+export type PieceFold =
+  | { kind: 'keep' }
+  | { kind: 'fold'; first: string };
+export function foldPiece(text: string): PieceFold;
+
+export function parseSettings(raw: unknown): Settings;
+export function toggleFold(settings: Settings): Settings;
+
+export interface Point {
+  x: number;
+  y: number;
+}
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+export function isOnRefold(point: Point, lastTextLine: Box, piece: Box): boolean;
+export function scrollCorrection(topBefore: number, topAfter: number): number;
+```
+
+- `firstSentence`는 처음 나오는 마침표, 물음표, 느낌표, 말줄임표 묶음까지를 돌려준다. 그 뒤가 공백이거나 글의 끝일 때만 문장의 끝으로 본다. 그런 곳이 없으면 글 전체를 돌려준다.
+- `foldPiece`는 첫 문장 뒤에 공백 말고 남는 글이 없으면 `keep`이다. 문장이 하나뿐인 조각과, 아직 첫 문장이 끝나지 않은 나오는 중의 조각이 여기에 든다.
+- `isOnRefold`는 누른 자리가 마지막 글자 줄의 오른쪽 끝보다 오른쪽이고 조각 상자 안이면 참이다. 「접기」는 `::after`라서 누른 대상으로는 가릴 수 없다.
+- `scrollCorrection`은 기준 요소가 움직인 만큼을 돌려준다. fold가 그 값을 스크롤 위치에 더한다.
+
+## chat-dom 함수
+
+```ts
+export function isZetaChatFrame(origins: readonly string[]): boolean;
+export function findScroller(root: ParentNode): HTMLElement | null;
+export function findPieces(root: ParentNode): HTMLElement[];
+export function holderOf(piece: Element): HTMLElement | null;
+```
+
+- `findPieces`는 내 메시지를 뺀 말풍선과 내레이션 블록 안의 `em`만 돌려준다.
+- `holderOf`는 조각이 든 말풍선이나 내레이션 블록을 돌려준다. spec에서 말한 펴는 단위다.
+- 찾지 못하면 `null`이나 빈 배열을 돌려준다. 오류를 던지지 않는다.
+
+## 상태가 사는 곳
+
+| 상태 | 사는 곳 | 이유 |
+|---|---|---|
+| 지문 접기가 켜졌는지 | `chrome.storage.local` | 단축키, 팝업, 화면이 함께 본다. 브라우저를 닫아도 남는다 |
+| 어느 말풍선을 펼쳤는지 | 말풍선의 `data-zf-open` 속성 | 따로 기억하지 않는다. 목록이 말풍선을 새로 그리면 접힌 모습으로 돌아간다. spec에서 펼친 상태를 저장하지 않기로 했다 |
+| 조각의 첫 문장 | `em`의 `data-zf-first` 속성 | 스타일이 속성에서 읽어 그린다 |
+| 아이콘 표시 | background가 설정에서 다시 계산 | service worker는 언제든 내려갈 수 있어 메모리에 두지 않는다 |
+
+## 동작 순서
+
+방을 열었을 때
+
+1. fold가 `isZetaChatFrame`을 확인한다. 아니면 아무것도 하지 않는다.
+2. 설정을 읽는다. 꺼져 있으면 저장소가 바뀌기를 기다리기만 한다.
+3. 켜져 있으면 `html`에 `data-zf-on`과 스타일 변수를 붙이고, `findPieces`로 찾은 조각마다 `foldPiece`의 결과대로 표시를 붙인다.
+4. 스크롤 영역의 변화를 지켜본다. 요소가 새로 그려지거나 글자가 바뀌면 다음 화면 갱신 때 한 번만 표시를 다시 붙인다.
+
+단축키를 눌렀을 때
+
+1. background가 설정을 읽어 `toggleFold`로 뒤집고 저장한다.
+2. background가 저장소 변화를 듣고 아이콘 표시를 바꾼다.
+3. fold가 저장소 변화를 듣는다. 화면 가운데에 걸친 말풍선의 위치를 재고, 표시를 붙이거나 모두 뗀 뒤, 목록이 자리를 잡으면 `scrollCorrection`만큼 스크롤을 옮긴다.
+
+조각을 눌렀을 때
+
+1. fold가 누른 대상에서 가장 가까운 `em[data-zf-first]`와 그 말풍선을 찾는다.
+2. 말풍선이 접혀 있으면 `data-zf-open`을 붙인다.
+3. 펼쳐져 있고 `isOnRefold`가 참이면 `data-zf-open`을 뗀다. 키보드의 Enter와 Space는 접힘과 펼침을 뒤집는다.
+
+## 기술 선택
+
+| 결정 | 고른 것 | 이유 | 버린 대안 |
+|---|---|---|---|
+| 첫 문장만 보이게 하는 방법 | 속성과 `::before` | 노드와 글자를 건드리지 않는다. 답변이 나오는 동안 제타가 글자를 고쳐도 부딪히지 않는다. 끄면 속성만 떼면 된다 | 글을 `span` 둘로 쪼개기: 제타가 쥐고 있는 글자 노드가 바뀌어, 제타가 그 노드를 고치거나 지울 때 실패할 수 있다. 스타일만으로 폭 자르기: 처음 초안의 방식이고 문장 끝에서 자를 수 없다 |
+| 「접기」 | `em`의 `::after` | 같은 이유로 버튼 노드를 넣지 않는다 | 버튼 넣기: 시험에서는 버텼지만, 답변이 나오는 중에 제타가 그 문단에 글을 덧붙이면 버튼이 글 사이에 낀다 |
+| 스타일 넣기 | manifest의 content script `css` | 스크립트가 `style` 노드를 넣지 않아도 된다. 켜고 끄는 것은 `html`의 속성 하나다 | 스크립트로 `style` 넣기 |
+| 켜고 끄는 신호 | `chrome.storage.local`과 변화 듣기 | 팝업, 단축키, 여러 탭이 같은 길로 간다. 메시지 타입이 필요 없다 | `chrome.tabs.sendMessage`: iframe을 골라 보내야 하고 `tabs` 권한이 든다 |
+| 단축키 | manifest의 `commands` | 포커스가 iframe 안에 있어도 동작한다. 사용자가 크롬 설정에서 바꿀 수 있다 | content script에서 키 듣기: 바깥 페이지와 iframe에 따로 달아야 하고, 글을 입력하는 중의 키와 부딪힌다 |
+| 아이콘 표시 | `chrome.action`의 배지 글자 | 권한이 들지 않는다 | 화면 안에 표시 띄우기: 제타 화면에 노드를 넣어야 한다 |
+| 화면 변화 듣기 | 스크롤 영역에 `MutationObserver` 하나, 화면 갱신마다 한 번으로 묶음 | 목록이 묶음을 새로 그리는 것과 답변이 나오는 것을 한 길로 처리한다 | 주기적으로 다시 훑기: 접히기 전 모습이 잠깐 보인다 |
+| 언어와 빌드 | TypeScript, esbuild로 진입점 셋을 묶는다 | content script는 정적 import를 못 쓰므로 묶어야 한다. 설정 파일 하나로 끝난다 | WXT, Vite 플러그인: 편하지만 감춰진 동작이 많아 면접에서 고칠 때 설명할 것이 늘어난다 |
+| 화면 | 프레임워크 없이 HTML과 TypeScript | 팝업에 스위치가 하나다 | React |
+| 테스트 | Vitest로 `src/core` 전부 | 판단이 순수 함수에 있어 브라우저 없이 검증된다 | |
+| 권한 | `storage`, content script 대상 `https://frame.pingpong.ai/*` | 기능에 필요한 최소다. 제타 페이지 자체의 권한은 001에서 필요 없다 | |
+
+## 수용 기준을 확인하는 방법
+
+| 수용 기준 | 자동 테스트 | 실제 제타에서 확인 |
+|---|---|---|
+| AC-1, AC-5 | `settings`: 값이 없을 때, 모양이 다를 때 기본값 | 새로 설치하고 방 열기. 브라우저를 닫았다 열기 |
+| AC-2, AC-3, AC-4 | `settings`: 뒤집기. `sentence`: 첫 문장 | 방을 연 채 단축키와 팝업으로 켜고 끄기. 끈 뒤 붙인 속성이 0개인지 확인 |
+| AC-6, AC-12 | `sentence`: 문장 하나, 문장 부호 없음, 끝의 공백 | 문장이 하나뿐인 지문과 지문만 있는 말풍선 보기 |
+| AC-7, AC-8 | `geometry`: 「접기」 위와 밖 | 조각 누르기, 「접기」 누르기 |
+| AC-9, AC-10 | `sentence`: 첫 문장이 아직 끝나지 않은 글 | 메시지를 보내고 재생성하며 나오는 동안 보기 |
+| AC-11 | 없음 | 위로 올려 예전 답변 보기 |
+| AC-13 | 없음 | 별표로 감싼 글을 넣어 보낸 내 메시지 보기 |
+| AC-14 | `geometry`: 스크롤 보정 값 | 켜고 끌 때와 펴고 접을 때 겹침, 빈틈, 기준 말풍선의 위치를 잰다 |
+| AC-15, AC-17 | 없음 | 확장을 켠 상태와 끈 상태에서 메시지 메뉴, 보내기, 재생성, 추천 답변 비교 |
+| AC-16 | 없음 | Tab, Enter, Space로 펴고 접기. 접근성 트리에서 펼침 상태 확인 |
+| AC-18 | `sentence`와 `geometry`는 빈 글과 빈 상자를 받아도 오류를 던지지 않는다 | 클래스 이름을 일부러 틀리게 바꾼 빌드로 방 열기 |
+| AC-19 | 없음 | 개발자 도구에서 확장이 보낸 요청이 없는지, 저장소에 설정만 있는지 확인 |
+
+## 위험
+
+| 위험 | 대응 |
+|---|---|
+| 답변이 나오는 동안에는 지문이 `em`으로 그려지지 않을 수 있다 | 2026-12-13 9시에 웹 한도가 풀리면 메시지를 보내며 가장 먼저 확인한다. `em`이 없으면 나오는 동안에는 접지 않고 끝난 뒤에 접는 것으로 spec의 AC-9를 고친다 |
+| 제타가 클래스 이름이나 구조를 바꾼다 | `chat-dom`이 아무것도 찾지 못하고, 아무것도 접히지 않는다. 고칠 곳은 `chat-dom.ts` 하나다 |
+| 목록이 높이를 다시 재는 때를 알 수 없어 스크롤 보정이 어긋난다 | 표시를 바꾼 뒤 기준 요소의 위치가 두 화면 갱신 동안 같아질 때까지 기다렸다가 옮긴다. 그래도 어긋나면 전체 켜고 끄기에서는 보정을 빼고 spec의 AC-14를 고친다 |
+| 글자 크기 0이 화면 읽기 프로그램에 영향을 준다 | 원래 글은 그대로 읽히고 `::before`와 `::after`의 글은 대체 글을 비워 읽히지 않게 한다. 접근성 트리로 확인한다 |
+| 사용자가 제타의 글자 크기를 바꾼다 | 표시를 다시 붙일 때마다 접히지 않은 지문에서 글자 크기를 다시 읽는다 |
+| 같은 iframe 주소를 다른 서비스가 쓴다 | 바깥 페이지가 제타가 아니면 아무것도 하지 않는다 |
+| 제타의 대화 캡처가 접힌 모습을 담는다 | 구현 뒤 확인한다. 담기면 README의 한계에 적는다 |
+
+## 확정한 것
+
+1. 접는 방법: 노드를 넣지 않고 속성과 `::before`, `::after`로 그린다.
+2. 모듈 경계: core, zeta, fold, background, popup, shared.
+3. 계약: `Settings`와 `TOGGLE_FOLD_COMMAND`, 화면에 붙이는 속성 이름.
+4. 신호: 메시지 없이 저장소 변화만 듣는다.
+5. 기술: TypeScript, esbuild, Vitest, 화면 프레임워크 없음.
