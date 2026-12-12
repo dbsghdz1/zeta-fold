@@ -1,21 +1,10 @@
 import { ZETA_ORIGIN } from '../shared/contracts';
 
 const MESSAGE = '.message-context-menu-trigger';
-const MINE = '.self-end.bg-bubble-user';
+const CHARACTER_BUBBLE = '.self-start';
+const NARRATION_BLOCK = '.bg-gray-main';
+const MESSAGE_TEXT = '.chat';
 const SCROLLER_CLASS = 'overflow-y-auto';
-const PIECE = '.chat em';
-
-function isMine(message: Element): boolean {
-  return message.matches(MINE);
-}
-
-function holderFor(piece: Element): HTMLElement | null {
-  const holder = piece.closest<HTMLElement>(MESSAGE);
-  if (holder === null || isMine(holder)) {
-    return null;
-  }
-  return holder;
-}
 
 export function isZetaChatFrame(origins: readonly string[]): boolean {
   return origins.length > 0 && origins[origins.length - 1] === ZETA_ORIGIN;
@@ -38,8 +27,8 @@ export function findScroller(root: ParentNode): HTMLElement | null {
 
 export function findPieces(root: ParentNode): HTMLElement[] {
   const pieces: HTMLElement[] = [];
-  for (const piece of root.querySelectorAll<HTMLElement>(PIECE)) {
-    if (holderFor(piece) !== null) {
+  for (const piece of root.querySelectorAll<HTMLElement>(`${MESSAGE_TEXT} em`)) {
+    if (holderOf(piece) !== null) {
       pieces.push(piece);
     }
   }
@@ -47,9 +36,12 @@ export function findPieces(root: ParentNode): HTMLElement[] {
 }
 
 export function holderOf(piece: Element): HTMLElement | null {
-  const chat = piece.closest('.chat');
-  if (chat === null) {
+  if (piece.closest(MESSAGE_TEXT) === null) {
     return null;
   }
-  return holderFor(piece);
+  const message = piece.closest<HTMLElement>(MESSAGE);
+  if (message === null) {
+    return null;
+  }
+  return message.matches(`${CHARACTER_BUBBLE}, ${NARRATION_BLOCK}`) ? message : null;
 }

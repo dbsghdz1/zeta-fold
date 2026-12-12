@@ -8,7 +8,7 @@ beforeEach(() => {
 });
 
 describe('findPieces', () => {
-  it('내 메시지를 뺀 지문 조각 5개를 문서 순서로 돌려준다', () => {
+  it('인물의 말풍선과 내레이션 블록의 지문 조각 5개를 문서 순서로 돌려준다', () => {
     const pieces = findPieces(document);
     expect(pieces).toHaveLength(5);
     expect(pieces[0]?.textContent).toContain('히터 돌아가는 소리');
@@ -31,6 +31,27 @@ describe('findPieces', () => {
   it('class 이름이 다른 문서에서는 빈 배열이다', () => {
     document.body.innerHTML = CHAT_HTML.replaceAll('message-context-menu-trigger', 'other-trigger');
     expect(findPieces(document)).toEqual([]);
+  });
+
+  it('내 메시지의 class 이름이 바뀌어도 내 메시지의 em은 돌려주지 않는다', () => {
+    document.body.innerHTML = CHAT_HTML.replaceAll('bg-bubble-user', 'bg-bubble-me');
+    const texts = findPieces(document).map((piece) => piece.textContent ?? '');
+    expect(texts).toHaveLength(5);
+    expect(texts.some((text) => text.includes('가방을 내려놓으며'))).toBe(false);
+  });
+
+  it('인물의 말풍선도 내레이션 블록도 아닌 메시지의 em은 돌려주지 않는다', () => {
+    document.body.innerHTML =
+      '<div class="overflow-y-auto"><div class="message-context-menu-trigger bg-notice">' +
+      '<div class="chat"><p><em>안내하는 글이다. 문장이 둘이다.</em></p></div></div></div>';
+    expect(findPieces(document)).toEqual([]);
+  });
+
+  it('인물의 말풍선 class 이름이 바뀌면 내레이션 블록의 조각만 남는다', () => {
+    document.body.innerHTML = CHAT_HTML.replaceAll('self-start', 'self-left');
+    const pieces = findPieces(document);
+    expect(pieces).toHaveLength(1);
+    expect(pieces[0]?.textContent).toContain('히터 돌아가는 소리');
   });
 });
 
