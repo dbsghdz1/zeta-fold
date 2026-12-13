@@ -1,6 +1,6 @@
 # plan 002: 답변 완료 알림
 
-상태: 초안. 2026-12-12에 쓴 것을 2026-12-13에 다시 썼다. 001에서 정한 것과 새로 잰 것을 반영했고, 완료를 아는 방법을 바꿨다. 타입, 경계, 계약을 사람이 확정한 뒤에 tasks와 구현으로 넘어간다. 이전 초안은 커밋 `1c34b24`에 있다.
+상태: 확정. 2026-12-12에 쓴 것을 2026-12-13에 다시 썼고 같은 날 사람이 확정했다. 확정 뒤에 바뀐 것은 맨 아래 「확정 뒤에 바뀐 것」에 적는다. 이전 초안은 커밋 `1c34b24`에 있다.
 spec: [spec.md](spec.md)
 
 ## 관측한 사실
@@ -31,6 +31,8 @@ spec: [spec.md](spec.md)
 | 45초짜리 스트림 | 도중에 service worker가 내려갔고 `onCompleted`가 다시 띄웠다. `chrome.storage.session`에 적어 둔 시작 시각으로 걸린 시간 45,083ms를 계산했다 |
 
 - 이벤트에는 요청을 보낸 탭의 번호가 들어 있었다.
+- 요청을 보낸 페이지의 호스트 권한도 있어야 이벤트가 온다. 페이지와 요청 주소의 호스트를 다르게 두고 확장 둘을 함께 올렸다. 요청 주소의 호스트 권한만 가진 확장은 이벤트를 하나도 받지 못했고, 두 호스트의 권한을 모두 가진 확장은 받았다.
+- 창을 띄우지 않고 실행한 브라우저에서도 `chrome.notifications.create`로 만든 알림이 `chrome.notifications.getAll`에 나왔다. 통합 시험에서 알림을 이것으로 확인할 수 있다.
 - `tabs` 권한 없이 `chrome.tabs.get`으로 탭이 활성인지, `chrome.windows.get`으로 창에 포커스가 있는지 읽혔다.
 
 2026-12-13에 실제 방에서 답변을 받으며 본 것은 [001의 plan](../001-fold-narration/plan.md) 「관측한 사실」에 있다. 채팅 iframe 안에서는 나오고 있는 말풍선이 글자 노드 하나로 그려진다.
@@ -71,9 +73,11 @@ flowchart LR
 | `src/zeta/reply-request.ts` | 어디서나 | 요청의 주소와 방식이 답변 요청인지 가린다. 제타 API 주소의 모양을 아는 유일한 곳이다 | 브라우저, 알림 |
 | `src/zeta/page-dom.ts` | zeta-ai.io 탭 | 메인 페이지에서 방 제목을 읽는다. 메인 페이지의 구조를 아는 유일한 곳이다 | 채팅 iframe 안, 알림 |
 | `src/core/reply-outcome.ts` | 어디서나 | 요청이 끝난 상태로 답변이 끝났는지 가리고, 걸린 시간을 계산한다 | 제타, 브라우저 |
+| `src/core/messages.ts` | 어디서나 | 경계를 넘어온 값을 계약의 타입으로 읽는다. 저장소 키와 알림 ID를 만들고 푼다 | 브라우저 |
 | `src/core/alert-policy.ts` | 어디서나 | 보고 있는지와 설정으로 알릴지 정하고 알림 문구를 만든다 | 브라우저 |
 | `src/core/title-badge.ts` | 어디서나 | 제목 문자열에 표시를 붙이고 뗀다 | 브라우저 |
 | `src/core/settings.ts` | 어디서나 | 고친다. 알림 설정 둘을 더하고, 값마다 따로 기본값을 쓴다 | 브라우저 |
+| `src/background/settings-store.ts` | service worker | 저장소에서 설정을 읽는다. 001의 background에 있던 것을 옮긴다 | 요청, 알림 |
 | `src/background/replies.ts` | service worker | 요청의 시작과 끝을 듣고 page에 알린다 | 제타 페이지의 구조 |
 | `src/background/alerts.ts` | service worker | 알림을 만들고 닫는다. 누르면 탭과 창을 앞으로 옮긴다 | 요청 |
 | `src/page` | content script, zeta-ai.io의 최상위 문서 | 알릴지 정하고, 탭 제목을 바꾸고, 돌아오면 정리한다 | 요청, 알림 만들기 |
@@ -150,12 +154,22 @@ export function formatAlert(
 
 export function addBadge(title: string): string;
 export function removeBadge(title: string): string;
+export function hasBadge(title: string): boolean;
+
+export function parseReplyEnded(raw: unknown): ReplyEnded | null;
+export function isReplySeen(raw: unknown): raw is ReplySeen;
+export function parseAlertDecision(raw: unknown): AlertDecision | null;
+export function parsePendingReply(raw: unknown): PendingReply | null;
+export function pendingReplyKey(requestId: string): string;
+export function replyNotificationId(tabId: number): string;
+export function tabIdOfReplyNotification(id: string): number | null;
 ```
 
 - `matchReplyRequest`는 방식이 `POST`이고 호스트가 `api.zeta-ai.io`이고 경로가 관측한 두 모양 가운데 하나일 때만 종류를 돌려준다. 깨진 주소에도 오류를 던지지 않고 `null`을 돌려준다.
 - `replyCompleted`는 상태가 200일 때만 참이다.
 - `shouldAlert`는 알림이 켜져 있고, 탭이 보이지 않거나 창에 포커스가 없을 때 참이다.
-- `formatAlert`는 방 제목이 `null`이거나 방 제목 표시가 꺼져 있으면 걸린 시간만 넣는다. 걸린 시간도 없으면 제목만 낸다.
+- `formatAlert`의 제목은 늘 「답변이 끝났어요」다. 본문은 「방 제목, 31초 걸렸어요」다. 방 제목이 `null`이거나 방 제목 표시가 꺼져 있으면 걸린 시간만 넣는다. 걸린 시간도 없으면 본문은 「제타 탭에서 확인해 보세요」다. 알림은 본문이 있어야 만들어지기 때문이다. 60초부터는 「1분 12초」처럼 쓴다. 방 제목이 30자를 넘으면 자르고 말줄임표를 붙인다.
+- `parse`로 시작하는 함수는 모양이 다르면 `null`을 돌려준다. 메시지와 저장소에서 읽은 값은 이 함수들을 거쳐서만 쓴다.
 - `addBadge`는 이미 표시가 있으면 그대로 돌려준다. `removeBadge`는 표시가 없으면 그대로 돌려준다.
 
 ## 상태가 사는 곳
@@ -164,7 +178,7 @@ export function removeBadge(title: string): string;
 |---|---|---|
 | 진행 중인 요청의 시작 시각 | `chrome.storage.session`, 요청마다 | 답변은 30초를 넘기는 일이 많고 service worker는 그 사이에 내려간다. 시험에서 45초짜리 요청 도중에 내려갔다 |
 | 알림과 탭의 연결 | 알림 ID 문자열 | 같은 이유로 메모리에 두지 않는다 |
-| 탭 제목에 표시를 붙였는지 | page, 탭마다 메모리 | 돌아왔을 때 떼는 곳이 page다. 페이지를 새로 열면 제목도 처음으로 돌아간다 |
+| 탭 제목에 표시를 붙였는지 | page, 탭마다 메모리 | 돌아왔을 때 떼는 곳이 page다. 페이지를 새로 열면 제목도 처음으로 돌아간다. 표시가 붙어 있는 동안에는 1초마다 보고 있는지 확인한다. 채팅 iframe을 눌러 돌아오면 최상위 문서에 포커스 이벤트가 오지 않을 수 있어서다 |
 | 설정 | `chrome.storage.local` | 001과 같다 |
 
 ## 기술 선택
@@ -174,7 +188,7 @@ export function removeBadge(title: string): string;
 | 완료를 아는 방법 | `chrome.webRequest`로 답변 요청의 끝을 듣는다 | 제타 페이지의 코드를 건드리지 않는다. 확장이 실패해도 제타의 요청과 응답은 그대로다. 답변 글이 확장을 지나가지 않는다. 원자료 106건에서 응답이 정상으로 닫힌 것과 완료 이벤트를 받은 것이 모두 같았다 | MAIN world에서 `fetch` 감싸기: 완료 이벤트를 사실로 받는다. 그 대신 제타가 쓰는 함수를 바꿔 끼우고, 제타를 깨뜨리지 않는다는 원칙을 코드의 조심성에 맡긴다. 스트림 파서와 추적기도 든다. 채팅 iframe의 DOM 관찰: 나오는 중인 말풍선이 사라지는 것으로 추정해야 하고 취소와 완료를 가를 수 없다 |
 | 알릴지 정하는 곳 | page | 보고 있는지는 문서가 안다. `document.visibilityState`와 `document.hasFocus()`를 쓴다. 탭 제목을 바꾸는 곳과 같아서 판단과 표시가 한곳에 있다 | background에서 `chrome.tabs`와 `chrome.windows`로 판단: 시험에서 값은 읽혔다. 판단과 표시가 두 곳으로 갈린다 |
 | 알림 | service worker의 `chrome.notifications` | 확장 이름으로 뜬다. 탭이 뒤에 있어도 동작한다 | 페이지의 Notification API: 제타 사이트 이름으로 권한 창이 떠서 제타의 요청으로 오해한다 |
-| 권한 | `notifications`, `webRequest`, 호스트 권한 `https://api.zeta-ai.io/*`, content script 대상 `https://zeta-ai.io/*`를 더한다 | `webRequest`는 요청을 보기만 하고 막거나 고치지 않는다. `tabs` 권한은 필요 없다 | 대가: 설치할 때 제타 사이트에 접근한다는 안내가 더해진다 |
+| 권한 | `notifications`, `webRequest`, 호스트 권한 `https://api.zeta-ai.io/*`와 `https://zeta-ai.io/*`, content script 대상 `https://zeta-ai.io/*`를 더한다 | `webRequest`는 요청을 보기만 하고 막거나 고치지 않는다. 요청 주소와 요청을 보낸 페이지의 호스트 권한이 모두 있어야 이벤트가 온다. `tabs` 권한은 필요 없다 | 대가: 설치할 때 제타 사이트에 접근한다는 안내가 더해진다 |
 | 빌드와 테스트 | 001과 같다. 진입점에 page가 하나 는다 | 설정 파일과 명령이 그대로다 | |
 
 이 선택으로 잃는 것이 하나 있다. 완료 이벤트 없이 서버가 응답을 정상으로 닫으면 끝난 것으로 알린다. spec의 「답변이 끝났다」와 AC-10을 그에 맞게 고쳤다.
@@ -221,3 +235,9 @@ export function removeBadge(title: string): string;
 3. 모듈 경계: `reply-request`, `page-dom`, `reply-outcome`, `alert-policy`, `title-badge`, background의 `replies`와 `alerts`, `page`.
 4. 계약: `Settings`의 새 값 둘, `ReplyEnded`, `AlertDecision`, `ReplySeen`, `PendingReply`.
 5. 「보고 있다」의 기준과 판단하는 곳: 탭이 보이고 문서에 포커스가 있다. page가 판단한다.
+
+## 확정 뒤에 바뀐 것
+
+- 2026-12-13: 호스트 권한에 `https://zeta-ai.io/*`를 더했다. 확정한 plan에는 `https://api.zeta-ai.io/*`만 있었다. 시험해 보니 요청을 보낸 페이지의 호스트 권한이 없으면 `webRequest` 이벤트가 오지 않았다. content script 대상으로 이미 들어 있던 사이트라 설치할 때의 안내는 달라지지 않는다.
+- 2026-12-13: 경계를 넘어온 값을 읽는 `src/core/messages.ts`와 설정을 읽는 `src/background/settings-store.ts`를 모듈 표에 더했다. 계약은 그대로다.
+- 2026-12-13: 걸린 시간도 방 제목도 없을 때의 알림 본문을 정했다.
