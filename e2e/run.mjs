@@ -22,6 +22,9 @@ import {
   removeLateBubble,
   serveFakePages,
   streamLateBubble,
+  streamRawBubble,
+  finishRawBubble,
+  removeStreamedBubble,
 } from './fake-zeta.mjs';
 
 const MISSING_CHROME_MESSAGE =
@@ -253,11 +256,26 @@ async function checkLateAndStreamedBubbles(zeta) {
 
   const streamed = await zeta.run(streamLateBubble);
   check(
-    'AC-9 흉내: 글자가 이어 붙을 때 첫 문장이 끝나고 다음 글이 오면 접힌다',
+    '지문의 글이 바뀌면 표시를 다시 맞춘다. 첫 문장이 끝나고 다음 글이 와야 접힌다',
     streamed.startedFolded && streamed.foldedMidSentence === false && streamed.end === '문장이 끝났다.',
     streamed,
   );
   await zeta.run(removeLateBubble);
+  await sleep(250);
+
+  const raw = await zeta.run(streamRawBubble);
+  check(
+    'AC-9 흉내: 글자 노드 하나로 나오고 있는 말풍선에는 아무것도 붙이지 않는다',
+    raw.touched === 0 && raw.nodes === 1 && raw.text === '*도현이 대본을 집어 든다. 한 장을 넘긴다.* 그럼 처음부터',
+    raw,
+  );
+  const finished = await zeta.run(finishRawBubble);
+  check(
+    'AC-9 흉내: 다 나온 말풍선이 em이 있는 새 요소로 바뀌면 접힌다',
+    finished.isNew && finished.first === '도현이 대본을 집어 든다.' && finished.text === '도현이 대본을 집어 든다. 한 장을 넘긴다.',
+    finished,
+  );
+  await zeta.run(removeStreamedBubble);
   await sleep(250);
 }
 

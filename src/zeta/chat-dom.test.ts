@@ -30,6 +30,13 @@ describe('findPieces', () => {
     expect(texts.some((text) => text.includes('가방을 내려놓으며'))).toBe(false);
   });
 
+  it('나오고 있는 말풍선에서는 조각을 찾지 않는다', () => {
+    document.body.innerHTML =
+      '<div class="self-start bg-gray-sub1 message-context-menu-trigger">' +
+      '<div class="chat text-white">*고개를 든다. 잠깐 숨을 고른다.* 그래서, 다음은</div></div>';
+    expect(findPieces(document)).toEqual([]);
+  });
+
   it('메시지가 없는 문서에서는 빈 배열이다', () => {
     document.body.innerHTML = '<div><p><em>글</em></p></div>';
     expect(findPieces(document)).toEqual([]);

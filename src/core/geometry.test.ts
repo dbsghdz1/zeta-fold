@@ -148,30 +148,47 @@ describe('pieceLineTop', () => {
 });
 
 describe('distanceFromCenter', () => {
-  const view = { top: 0, bottom: 800 };
+  const view: Box = { left: 0, top: 0, right: 768, bottom: 800 };
+
+  function across(top: number, bottom: number): Box {
+    return { left: 46, top, right: 552, bottom };
+  }
 
   it('가운데에 걸친 상자는 0이다', () => {
-    expect(distanceFromCenter({ top: 300, bottom: 500 }, view)).toBe(0);
+    expect(distanceFromCenter(across(300, 500), view)).toBe(0);
   });
 
-  it('상자의 가운데와 화면 가운데 사이의 거리다', () => {
-    expect(distanceFromCenter({ top: 100, bottom: 200 }, view)).toBe(250);
-    expect(distanceFromCenter({ top: 600, bottom: 700 }, view)).toBe(250);
+  it('상자의 가운데와 화면 가운데 사이의 세로 거리다', () => {
+    expect(distanceFromCenter(across(100, 200), view)).toBe(250);
+    expect(distanceFromCenter(across(600, 700), view)).toBe(250);
   });
 
   it('화면 위로 나간 상자는 Infinity다', () => {
-    expect(distanceFromCenter({ top: -200, bottom: -10 }, view)).toBe(Infinity);
+    expect(distanceFromCenter(across(-200, -10), view)).toBe(Infinity);
   });
 
   it('화면 아래로 나간 상자는 Infinity다', () => {
-    expect(distanceFromCenter({ top: 810, bottom: 900 }, view)).toBe(Infinity);
+    expect(distanceFromCenter(across(810, 900), view)).toBe(Infinity);
   });
 
   it('일부만 화면에 걸친 상자는 거리를 돌려준다', () => {
-    expect(distanceFromCenter({ top: -100, bottom: 100 }, view)).toBe(400);
+    expect(distanceFromCenter(across(-100, 100), view)).toBe(400);
   });
 
   it('화면이 0에서 시작하지 않아도 같은 방식이다', () => {
-    expect(distanceFromCenter({ top: 150, bottom: 250 }, { top: 100, bottom: 500 })).toBe(100);
+    const lowerView: Box = { left: 0, top: 100, right: 768, bottom: 500 };
+    expect(distanceFromCenter(across(150, 250), lowerView)).toBe(100);
+  });
+
+  it('세로로는 가운데에 있어도 왼쪽 밖에 놓인 상자는 Infinity다', () => {
+    expect(distanceFromCenter({ left: -722, top: 300, right: -216, bottom: 500 }, view)).toBe(Infinity);
+  });
+
+  it('오른쪽 밖에 놓인 상자도 Infinity다', () => {
+    expect(distanceFromCenter({ left: 814, top: 300, right: 1320, bottom: 500 }, view)).toBe(Infinity);
+  });
+
+  it('옆으로 일부만 걸친 상자는 거리를 돌려준다', () => {
+    expect(distanceFromCenter({ left: -100, top: 300, right: 200, bottom: 500 }, view)).toBe(0);
   });
 });

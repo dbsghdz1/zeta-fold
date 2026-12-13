@@ -10,11 +10,6 @@ export interface Box {
   bottom: number;
 }
 
-export interface Span {
-  top: number;
-  bottom: number;
-}
-
 export function isOnRefold(point: Point, lastTextLine: Box, piece: Box): boolean {
   const inPiece =
     point.x >= piece.left &&
@@ -43,8 +38,10 @@ export function pieceLineTop(holderTop: number, firstPieceTop: number, pieceTop:
   return holderTop + (pieceTop - firstPieceTop);
 }
 
-export function distanceFromCenter(box: Span, view: Span): number {
-  if (box.bottom < view.top || box.top > view.bottom) {
+export function distanceFromCenter(box: Box, view: Box): number {
+  const outsideVertically = box.bottom < view.top || box.top > view.bottom;
+  const outsideHorizontally = box.right <= view.left || box.left >= view.right;
+  if (outsideVertically || outsideHorizontally) {
     return Infinity;
   }
   return Math.abs((box.top + box.bottom) / 2 - (view.top + view.bottom) / 2);

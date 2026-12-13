@@ -255,6 +255,47 @@ export async function streamLateBubble() {
   return { startedFolded, foldedMidSentence, end: em.getAttribute('data-zf-first') };
 }
 
+export async function streamRawBubble() {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const row = document.querySelector('.self-start em[data-zf-first]').closest('.flex-row');
+  const copy = row.cloneNode(true);
+  for (const node of [copy, ...copy.querySelectorAll('*')]) {
+    for (const attribute of [...node.attributes]) {
+      if (attribute.name !== 'class') node.removeAttribute(attribute.name);
+    }
+  }
+  copy.id = 'streaming';
+  const bubble = copy.querySelector('.message-context-menu-trigger');
+  const text = document.createTextNode('');
+  bubble.querySelector('.chat').replaceChildren(text);
+  row.parentElement.appendChild(copy);
+
+  const full = '*도현이 대본을 집어 든다. 한 장을 넘긴다.* 그럼 처음부터';
+  let touched = 0;
+  for (const end of [6, 16, 27, full.length]) {
+    text.nodeValue = full.slice(0, end);
+    await wait(120);
+    touched += copy.querySelectorAll('[data-zf-first],[data-zf-last],[data-zf-open],[tabindex]').length;
+  }
+  return { touched, text: bubble.querySelector('.chat').textContent, nodes: bubble.querySelector('.chat').childNodes.length };
+}
+
+export async function finishRawBubble() {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const old = document.querySelector('#streaming .message-context-menu-trigger');
+  const done = old.cloneNode(false);
+  done.innerHTML =
+    '<div class="text-white chat"><p><em class="pr-1">도현이 대본을 집어 든다. 한 장을 넘긴다.</em></p><p>그럼 처음부터</p></div>';
+  old.replaceWith(done);
+  await wait(250);
+  const em = done.querySelector('em');
+  return { first: em.getAttribute('data-zf-first'), isNew: done !== old, text: em.textContent };
+}
+
+export function removeStreamedBubble() {
+  document.getElementById('streaming').remove();
+}
+
 export async function pressSecondPieceInScroller() {
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const style = document.createElement('style');
