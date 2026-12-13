@@ -47,6 +47,8 @@
 ## 설치
 
 ```sh
+git clone https://github.com/dbsghdz1/zeta-fold.git
+cd zeta-fold
 npm install
 npm run build
 ```
