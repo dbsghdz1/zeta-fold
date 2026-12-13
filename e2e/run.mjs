@@ -68,13 +68,24 @@ const ROOM_TITLE_TOGGLE_DISABLED = 'document.getElementById("room-title-toggle")
 const SESSION_STORED = 'chrome.storage.session.get(null)';
 const SHOWN_ALERTS = 'chrome.notifications.getAll().then((all) => Object.keys(all))';
 const MADE_ALERTS = 'globalThis.__madeAlerts';
+const FOCUSED_WINDOWS = 'globalThis.__focusedWindows';
 const RECORD_MADE_ALERTS = `(() => {
   if (globalThis.__madeAlerts) return;
   globalThis.__madeAlerts = [];
+  globalThis.__focusedWindows = [];
+  globalThis.__makeAlertsSlowlyMs = 0;
   const create = chrome.notifications.create.bind(chrome.notifications);
-  chrome.notifications.create = (id, options) => {
+  chrome.notifications.create = async (id, options) => {
     globalThis.__madeAlerts.push({ id, title: options.title, message: options.message });
+    if (globalThis.__makeAlertsSlowlyMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, globalThis.__makeAlertsSlowlyMs));
+    }
     return create(id, options);
+  };
+  const update = chrome.windows.update.bind(chrome.windows);
+  chrome.windows.update = (windowId, info) => {
+    if (info.focused) globalThis.__focusedWindows.push(windowId);
+    return update(windowId, info);
   };
 })()`;
 const ALERT_TITLE = '답변이 끝났어요';
@@ -133,7 +144,7 @@ async function findOurWorker(cdp) {
       try {
         const sessionId = await cdp.attach(worker.targetId);
         const name = await cdp.evaluate({ sessionId }, 'chrome.runtime.getManifest().name');
-        if (name === EXTENSION_NAME) return { url: worker.url, sessionId };
+        if (name === EXTENSION_NAME) return { url: worker.url, sessionId, targetId: worker.targetId };
       } catch {
         continue;
       }
@@ -502,10 +513,12 @@ async function checkReplyAlerts(cdp, ext) {
     async () => ({ active: await isActive(secondAlert.id), shown: await shown() }),
     (now) => now.active && now.shown.length === 0,
   );
+  const roomWindow = await sw(`chrome.tabs.get(${tabIdOf(secondAlert.id)}).then((tab) => tab.windowId)`);
+  const focusedWindows = await sw(FOCUSED_WINDOWS);
   check(
-    'AC-4 흉내: 알림을 누르면 그 탭이 활성 탭이 되고 알림이 닫힌다',
-    pressed.ok,
-    { ...pressed.value, title: await title() },
+    'AC-4 흉내: 알림을 누르면 그 탭이 활성 탭이 되고, 그 창을 앞으로 옮기라고 하고, 알림이 닫힌다',
+    pressed.ok && focusedWindows.includes(roomWindow),
+    { ...pressed.value, roomWindow, focusedWindows, title: await title() },
   );
   await comeBack();
 
@@ -572,6 +585,66 @@ async function checkReplyAlerts(cdp, ext) {
   );
   const cleared = await comeBack();
   check('두 번째 방을 본 뒤 첫 번째 방으로 돌아와도 표시와 알림이 정리된다', cleared.ok, cleared.value);
+
+  await lookAt(away);
+  await sw('globalThis.__makeAlertsSlowlyMs = 700');
+  const madeBefore = (await made()).length;
+  await ask(room, SEND_PATH);
+  const beingMade = await waitFor(made, (list) => list.length === madeBefore + 1);
+  await cdp.send('Page.bringToFront', {}, room.sessionId);
+  await sleep(1800);
+  await sw('globalThis.__makeAlertsSlowlyMs = 0');
+  check(
+    'AC-5 알림이 만들어지는 사이에 돌아와도 알림이 남지 않는다',
+    beingMade.ok && (await shown()).length === 0 && (await title()) === ZETA_TITLE,
+    { shown: await shown(), title: await title() },
+  );
+
+  await lookAt(away);
+  await ask(room, SEND_PATH);
+  const beforeReload = await waitFor(shown, (ids) => ids.length === 1);
+  await cdp.send('Page.reload', {}, room.sessionId);
+  await cdp.send('Page.bringToFront', {}, room.sessionId);
+  const afterReload = await waitFor(
+    async () => ({ title: await title(), shown: await shown() }),
+    (now) => now.title === ZETA_TITLE && now.shown.length === 0,
+    4000,
+  );
+  check(
+    'AC-5 알림이 떠 있는 탭을 새로 고치고 보고 있으면 알림이 닫힌다',
+    beforeReload.ok && afterReload.ok,
+    { before: beforeReload.value, ms: afterReload.ms, ...afterReload.value },
+  );
+
+  await lookAt(away);
+  const longReply = ask(room, `${SEND_PATH}?takes=4000`);
+  const noted = await waitFor(() => sw(SESSION_STORED), (stored) => Object.keys(stored).length === 1);
+  await cdp.send('Target.closeTarget', { targetId: worker.targetId }).catch(() => undefined);
+  const stopped = await waitFor(
+    async () => (await cdp.targets()).some((target) => target.targetId === worker.targetId),
+    (alive) => alive === false,
+  );
+  const longResult = await longReply;
+  const revived = await findOurWorker(cdp);
+  const startedAfresh = await cdp.evaluate(revived, `typeof ${MADE_ALERTS} === 'undefined'`);
+  const afterRevival = await waitFor(
+    async () => ({
+      shown: await cdp.evaluate(revived, SHOWN_ALERTS),
+      session: await cdp.evaluate(revived, SESSION_STORED),
+      title: await title(),
+    }),
+    (now) => now.shown.length === 1 && Object.keys(now.session).length === 0 && now.title === BADGED_TITLE,
+    4000,
+  );
+  check(
+    'service worker가 답변 도중에 내려가도 답변이 끝나면 다시 떠서 알린다',
+    noted.ok &&
+      stopped.ok &&
+      longResult.status === 200 &&
+      startedAfresh &&
+      afterRevival.ok,
+    { noted: noted.value, stopped: stopped.ok, startedAfresh, ...afterRevival.value },
+  );
 }
 
 function checkOnlyFakeHostsWereServed(served) {

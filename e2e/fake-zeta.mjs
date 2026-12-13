@@ -57,7 +57,8 @@ function serveFakeReply(cdp, params, sessionId, url) {
       sessionId,
     );
   };
-  setTimeout(() => settle().catch(() => undefined), REPLY_TAKES_MS);
+  const takes = Number(url.searchParams.get('takes') ?? REPLY_TAKES_MS);
+  setTimeout(() => settle().catch(() => undefined), takes);
 }
 
 export function serveFakePages(cdp, served) {
