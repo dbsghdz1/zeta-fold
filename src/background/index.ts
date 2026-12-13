@@ -1,10 +1,8 @@
 import { STORAGE_KEY, TOGGLE_FOLD_COMMAND, type Settings } from '../shared/contracts';
 import { parseSettings, toggleFold } from '../core/settings';
-
-async function readSettings(): Promise<Settings> {
-  const stored = await chrome.storage.local.get(STORAGE_KEY);
-  return parseSettings(stored[STORAGE_KEY]);
-}
+import { registerAlertListeners } from './alerts';
+import { registerReplyListeners } from './replies';
+import { readSettings } from './settings-store';
 
 async function showBadge(settings: Settings): Promise<void> {
   await chrome.action.setBadgeBackgroundColor({ color: '#0f766e' });
@@ -28,5 +26,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
 
 chrome.runtime.onInstalled.addListener(() => void syncBadge());
 chrome.runtime.onStartup.addListener(() => void syncBadge());
+
+registerReplyListeners();
+registerAlertListeners();
 
 void syncBadge();

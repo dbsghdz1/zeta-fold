@@ -4,7 +4,7 @@ const API_HOST = 'api.zeta-ai.io';
 const SEND_PATH = /^\/v1\/rooms\/[^/]+\/messages\/stream$/;
 const REGENERATE_PATH = /^\/v1\/rooms\/[^/]+\/messages\/[^/]+\/candidates\/stream$/;
 
-export const REPLY_REQUEST_PATTERNS = [`https://${API_HOST}/v1/rooms/*`];
+export const REPLY_REQUEST_PATTERNS = ['https://api.zeta-ai.io/v1/rooms/*'];
 
 export function matchReplyRequest(url: string, method: string): ReplyKind | null {
   if (method.toUpperCase() !== 'POST') return null;

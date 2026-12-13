@@ -44,6 +44,9 @@ const ROOM_URL = 'https://zeta-ai.io/ko/rooms/test';
 const OTHER_SITE_URL = 'https://not-zeta.test/';
 const ALLOWED_HOSTS = ['zeta-ai.io', 'frame.pingpong.ai', 'not-zeta.test'];
 const EXTENSION_NAME = '제타 접어 읽기';
+const KNOWN_URLS = ['https://zeta-ai.io', 'https://api.zeta-ai.io/v1/rooms/*'];
+const PERMISSIONS = ['storage', 'notifications', 'webRequest'];
+const HOST_PERMISSIONS = ['https://api.zeta-ai.io/*', 'https://zeta-ai.io/*'];
 
 const BADGE = 'chrome.action.getBadgeText({})';
 const STORED = 'chrome.storage.local.get(null)';
@@ -118,8 +121,8 @@ function checkBundleIsQuiet() {
   const network = [...forbidden, 'innerHTML', 'eval('].filter((word) => bundle.includes(word));
   const urls = [...new Set(bundle.match(/https?:\/\/[^'"` )]+/g) || [])];
   check(
-    'AC-19 묶은 코드에 요청을 보내는 호출이 없고 주소는 제타 하나뿐이다',
-    network.length === 0 && urls.length === 1 && urls[0] === 'https://zeta-ai.io',
+    'AC-19 묶은 코드에 요청을 보내는 호출이 없고 주소는 제타의 것뿐이다',
+    network.length === 0 && urls.length > 0 && urls.every((url) => KNOWN_URLS.includes(url)),
     { network, urls },
   );
 }
@@ -132,9 +135,10 @@ async function checkInstall(cdp) {
 
   const manifest = await ext('chrome.runtime.getManifest()');
   check(
-    '권한은 storage 하나다',
-    JSON.stringify(manifest.permissions) === '["storage"]' && manifest.host_permissions === undefined,
-    { permissions: manifest.permissions },
+    '권한은 plan에 적은 것과 같다',
+    JSON.stringify(manifest.permissions) === JSON.stringify(PERMISSIONS) &&
+      JSON.stringify(manifest.host_permissions) === JSON.stringify(HOST_PERMISSIONS),
+    { permissions: manifest.permissions, hosts: manifest.host_permissions },
   );
 
   const commands = await ext('chrome.commands.getAll()');
