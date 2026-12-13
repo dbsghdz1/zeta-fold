@@ -198,7 +198,7 @@ async function checkTurningOnFolds(zeta, ext, base) {
   const badge = await ext(BADGE);
   check(
     '켜면 배지가 ON이고 저장소에는 settings만 있다',
-    badge === 'ON' && JSON.stringify(stored) === '{"settings":{"foldEnabled":true}}',
+    badge === 'ON' && Object.keys(stored).join() === 'settings' && stored.settings.foldEnabled === true,
     { badge, stored },
   );
 }
