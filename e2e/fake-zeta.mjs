@@ -2,6 +2,14 @@ import { CHAT_HTML } from '../src/zeta/chat-fixture.ts';
 import { sleep } from './cdp.mjs';
 
 export const FRAME_HOST = 'frame.pingpong.ai';
+export const ZETA_HOST = 'zeta-ai.io';
+export const API_HOST = 'api.zeta-ai.io';
+export const ZETA_TITLE = '제타';
+export const ROOM_TITLE = '동아리방 연습';
+export const REPLY_BODY = 'data:{"event":"CHAT_COMPLETE"}\n\n';
+export const SEND_PATH = '/v1/rooms/test/messages/stream';
+export const REGENERATE_PATH = '/v1/rooms/test/messages/MESSAGE-1/candidates/stream';
+const REPLY_TAKES_MS = 1100;
 
 export const FIXTURE_PIECES = 5;
 export const FOLDED_FIRST_SENTENCES = [
@@ -19,15 +27,47 @@ export const framePage = () =>
   `<body>${CHAT_HTML}</body></html>`;
 
 export const outerPage = (host) =>
-  `<!doctype html><html><head><meta charset="utf-8"><title>${host}</title></head>` +
-  `<body style="margin:0"><iframe src="${FRAME_URL}" style="width:800px;height:600px;border:0"></iframe></body></html>`;
+  `<!doctype html><html><head><meta charset="utf-8"><title>${host === ZETA_HOST ? ZETA_TITLE : host}</title></head>` +
+  `<body style="margin:0"><iframe src="${FRAME_URL}" style="width:800px;height:600px;border:0"></iframe>` +
+  `<button aria-label="Open plot profile">${ROOM_TITLE}</button></body></html>`;
 
 export const pageFor = (host) => (host === FRAME_HOST ? framePage() : outerPage(host));
+
+function serveFakeReply(cdp, params, sessionId, url) {
+  const end = url.searchParams.get('end') ?? 'complete';
+  const settle = () => {
+    if (end === 'drop') {
+      return cdp.send(
+        'Fetch.failRequest',
+        { requestId: params.requestId, errorReason: 'ConnectionAborted' },
+        sessionId,
+      );
+    }
+    return cdp.send(
+      'Fetch.fulfillRequest',
+      {
+        requestId: params.requestId,
+        responseCode: end === 'limit' ? 429 : 200,
+        responseHeaders: [
+          { name: 'content-type', value: 'text/event-stream' },
+          { name: 'access-control-allow-origin', value: '*' },
+        ],
+        body: Buffer.from(REPLY_BODY, 'utf8').toString('base64'),
+      },
+      sessionId,
+    );
+  };
+  setTimeout(() => settle().catch(() => undefined), REPLY_TAKES_MS);
+}
 
 export function serveFakePages(cdp, served) {
   cdp.on('Fetch.requestPaused', (params, sessionId) => {
     const url = new URL(params.request.url);
     served.push(url.host + url.pathname);
+    if (url.host === API_HOST) {
+      serveFakeReply(cdp, params, sessionId, url);
+      return;
+    }
     cdp
       .send(
         'Fetch.fulfillRequest',
@@ -83,6 +123,26 @@ export async function openFakeZeta(cdp, url) {
     return { sessionId: await cdp.attach(frameTarget.targetId), how: 'own target' };
   }
   return enterFrameByIsolatedWorld(cdp, sessionId);
+}
+
+export async function openFakePage(cdp, url) {
+  const page = await cdp.openTarget('about:blank');
+  await cdp.send('Page.enable', {}, page.sessionId);
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: 'https://*' }] }, page.sessionId);
+  await cdp.send('Page.navigate', { url }, page.sessionId);
+  await sleep(900);
+  return page;
+}
+
+export async function requestReply(path, abortAfterMs) {
+  const controller = new AbortController();
+  if (abortAfterMs > 0) setTimeout(() => controller.abort(), abortAfterMs);
+  try {
+    const response = await fetch(`https://api.zeta-ai.io${path}`, { method: 'POST', signal: controller.signal });
+    return { status: response.status, text: await response.text() };
+  } catch (error) {
+    return { status: 0, text: error.name };
+  }
 }
 
 export const inFrame = (fn, ...args) =>

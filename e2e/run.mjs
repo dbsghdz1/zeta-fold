@@ -11,6 +11,7 @@ import {
   clickFirstFolded,
   clickTextThenFoldChip,
   inFrame,
+  openFakePage,
   openFakeZeta,
   pressEnterThenSpace,
   pressSecondPieceInScroller,
@@ -25,6 +26,12 @@ import {
   streamRawBubble,
   finishRawBubble,
   removeStreamedBubble,
+  requestReply,
+  REGENERATE_PATH,
+  REPLY_BODY,
+  ROOM_TITLE,
+  SEND_PATH,
+  ZETA_TITLE,
 } from './fake-zeta.mjs';
 
 const MISSING_CHROME_MESSAGE =
@@ -39,10 +46,11 @@ if (!CHROME) {
 }
 
 const DIST = fileURLToPath(new URL('../dist', import.meta.url));
-const TIME_LIMIT_MS = 90000;
+const TIME_LIMIT_MS = 180000;
 const ROOM_URL = 'https://zeta-ai.io/ko/rooms/test';
 const OTHER_SITE_URL = 'https://not-zeta.test/';
-const ALLOWED_HOSTS = ['zeta-ai.io', 'frame.pingpong.ai', 'not-zeta.test'];
+const SECOND_ROOM_URL = 'https://zeta-ai.io/ko/rooms/second';
+const ALLOWED_HOSTS = ['zeta-ai.io', 'frame.pingpong.ai', 'not-zeta.test', 'api.zeta-ai.io'];
 const EXTENSION_NAME = '제타 접어 읽기';
 const KNOWN_URLS = ['https://zeta-ai.io', 'https://api.zeta-ai.io/v1/rooms/*'];
 const PERMISSIONS = ['storage', 'notifications', 'webRequest'];
@@ -54,6 +62,25 @@ const TOGGLE_CHECKED = 'document.getElementById("fold-toggle").checked';
 const SHORTCUT_HINT = 'document.getElementById("shortcut-hint").textContent';
 const CLICK_TOGGLE = 'document.getElementById("fold-toggle").click()';
 const PRESS_SHORTCUT = "chrome.commands.onCommand.dispatch('toggle-fold')";
+const CLICK_ALERT_TOGGLE = 'document.getElementById("alert-toggle").click()';
+const CLICK_ROOM_TITLE_TOGGLE = 'document.getElementById("room-title-toggle").click()';
+const ROOM_TITLE_TOGGLE_DISABLED = 'document.getElementById("room-title-toggle").disabled';
+const SESSION_STORED = 'chrome.storage.session.get(null)';
+const SHOWN_ALERTS = 'chrome.notifications.getAll().then((all) => Object.keys(all))';
+const MADE_ALERTS = 'globalThis.__madeAlerts';
+const RECORD_MADE_ALERTS = `(() => {
+  if (globalThis.__madeAlerts) return;
+  globalThis.__madeAlerts = [];
+  const create = chrome.notifications.create.bind(chrome.notifications);
+  chrome.notifications.create = (id, options) => {
+    globalThis.__madeAlerts.push({ id, title: options.title, message: options.message });
+    return create(id, options);
+  };
+})()`;
+const ALERT_TITLE = '답변이 끝났어요';
+const BADGED_TITLE = `● 답변 도착 | ${ZETA_TITLE}`;
+const TOOK_ONLY = /^\d+초 걸렸어요$/;
+const ROOM_AND_TOOK = new RegExp(`^${ROOM_TITLE}, \\d+초 걸렸어요$`);
 
 const results = [];
 let browser = null;
@@ -84,6 +111,17 @@ function killBrowserOnTimeLimit() {
     setTimeout(() => process.exit(1), 500);
   }, TIME_LIMIT_MS);
   timer.unref();
+}
+
+async function waitFor(read, accept, limitMs = 2000) {
+  const started = Date.now();
+  for (;;) {
+    const value = await read();
+    const ms = Date.now() - started;
+    if (accept(value)) return { ok: true, ms, value };
+    if (ms > limitMs) return { ok: false, ms, value };
+    await sleep(100);
+  }
 }
 
 async function findOurWorker(cdp) {
@@ -383,7 +421,160 @@ async function checkSettingsSurviveRestart(cdp, profileDir, served) {
   return reopened;
 }
 
-function checkOnlyThreeHostsWereServed(served) {
+async function checkReplyAlerts(cdp, ext) {
+  const worker = await findOurWorker(cdp);
+  const sw = (expression) => cdp.evaluate(worker, expression);
+  await sw(RECORD_MADE_ALERTS);
+  const room = await openFakePage(cdp, ROOM_URL);
+  const away = await openFakePage(cdp, OTHER_SITE_URL);
+
+  const title = (page = room) => cdp.evaluate(page, 'document.title');
+  const ask = (page, path, abortAfterMs = 0) => cdp.evaluate(page, inFrame(requestReply, path, abortAfterMs));
+  const made = () => sw(MADE_ALERTS);
+  const shown = () => sw(SHOWN_ALERTS);
+  const tabIdOf = (id) => Number(id.split(':')[1]);
+  const isActive = (id) => sw(`chrome.tabs.get(${tabIdOf(id)}).then((tab) => tab.active)`);
+  const pressAlert = (id) => sw(`chrome.notifications.onClicked.dispatch(${JSON.stringify(id)})`);
+  const lookAt = async (page) => {
+    await cdp.send('Page.bringToFront', {}, page.sessionId);
+    await sleep(300);
+  };
+  const comeBack = async () => {
+    await cdp.send('Page.bringToFront', {}, room.sessionId);
+    return waitFor(
+      async () => ({ title: await title(), shown: await shown() }),
+      (now) => now.title === ZETA_TITLE && now.shown.length === 0,
+      2500,
+    );
+  };
+
+  const view = await cdp.evaluate(room, '[document.visibilityState, document.hasFocus()]');
+  const reply = await ask(room, SEND_PATH);
+  const first = await waitFor(made, (list) => list.length === 1);
+  const badged = await waitFor(title, (now) => now === BADGED_TITLE);
+  const firstAlert = first.value[0] || {};
+  check(
+    'AC-1 다른 탭을 보는 동안 답변이 끝나면 2초 안에 알림이 하나 뜬다. 본문은 방 제목과 걸린 시간이다',
+    view[0] === 'hidden' &&
+      first.ok &&
+      firstAlert.title === ALERT_TITLE &&
+      ROOM_AND_TOOK.test(firstAlert.message) &&
+      (await shown()).length === 1,
+    { view, ms: first.ms, alert: firstAlert, shown: await shown() },
+  );
+  check('AC-2 탭 제목 앞에 표시가 붙는다', badged.ok, { title: badged.value });
+  check(
+    'AC-11 확장이 켜져 있어도 페이지가 받은 응답은 그대로다',
+    reply.status === 200 && reply.text === REPLY_BODY,
+    reply,
+  );
+  const local = await sw(STORED);
+  const session = await sw(SESSION_STORED);
+  check(
+    'AC-12 답변이 끝난 뒤 저장소에는 설정만 있다',
+    Object.keys(local).join() === 'settings' && Object.keys(session).length === 0,
+    { local, session },
+  );
+
+  const back = await comeBack();
+  check('AC-5 제타 탭으로 돌아오면 탭 제목이 돌아가고 알림이 닫힌다', back.ok, { ms: back.ms, ...back.value });
+
+  await ask(room, SEND_PATH);
+  await sleep(700);
+  check(
+    'AC-3 보고 있을 때 답변이 끝나면 알림이 뜨지 않고 탭 제목이 그대로다',
+    (await made()).length === 1 && (await shown()).length === 0 && (await title()) === ZETA_TITLE,
+    { made: (await made()).length, title: await title() },
+  );
+
+  await lookAt(away);
+  await ask(room, REGENERATE_PATH);
+  const second = await waitFor(made, (list) => list.length === 2);
+  const secondAlert = second.value[1] || {};
+  check(
+    'AC-6 재생성한 답변이 끝나도 알림이 뜨고 탭 제목에 표시가 붙는다',
+    second.ok && ROOM_AND_TOOK.test(secondAlert.message) && (await title()) === BADGED_TITLE,
+    { alert: secondAlert, title: await title() },
+  );
+
+  await pressAlert(secondAlert.id);
+  const pressed = await waitFor(
+    async () => ({ active: await isActive(secondAlert.id), shown: await shown() }),
+    (now) => now.active && now.shown.length === 0,
+  );
+  check(
+    'AC-4 흉내: 알림을 누르면 그 탭이 활성 탭이 되고 알림이 닫힌다',
+    pressed.ok,
+    { ...pressed.value, title: await title() },
+  );
+  await comeBack();
+
+  await lookAt(away);
+  await ext(CLICK_ALERT_TOGGLE);
+  await sleep(400);
+  const roomTitleLocked = await ext(ROOM_TITLE_TOGGLE_DISABLED);
+  await ask(room, SEND_PATH);
+  await sleep(700);
+  check(
+    'AC-7 알림을 끄면 보고 있지 않아도 알림이 뜨지 않고 탭 제목이 그대로다',
+    roomTitleLocked && (await made()).length === 2 && (await title()) === ZETA_TITLE,
+    { roomTitleLocked, made: (await made()).length, title: await title() },
+  );
+  await ext(CLICK_ALERT_TOGGLE);
+  await sleep(400);
+
+  await ext(CLICK_ROOM_TITLE_TOGGLE);
+  await sleep(400);
+  await ask(room, SEND_PATH);
+  const third = await waitFor(made, (list) => list.length === 3);
+  const thirdAlert = third.value[2] || {};
+  check(
+    'AC-8 방 제목 표시를 끄면 본문에 걸린 시간만 있다',
+    third.ok && thirdAlert.title === ALERT_TITLE && TOOK_ONLY.test(thirdAlert.message),
+    { alert: thirdAlert },
+  );
+  await ext(CLICK_ROOM_TITLE_TOGGLE);
+  await sleep(400);
+  await comeBack();
+
+  await lookAt(away);
+  const limited = await ask(room, `${SEND_PATH}?end=limit`);
+  const dropped = await ask(room, `${SEND_PATH}?end=drop`);
+  const cancelled = await ask(room, SEND_PATH, 300);
+  await sleep(1600);
+  const leftover = await sw(SESSION_STORED);
+  check(
+    'AC-10 오류 응답, 끊긴 연결, 취소한 요청은 알리지 않고 적어 둔 시각도 지운다',
+    limited.status === 429 &&
+      dropped.status === 0 &&
+      cancelled.text === 'AbortError' &&
+      (await made()).length === 3 &&
+      (await title()) === ZETA_TITLE &&
+      Object.keys(leftover).length === 0,
+    { limited: limited.status, dropped, cancelled, made: (await made()).length, leftover },
+  );
+
+  const secondRoom = await openFakePage(cdp, SECOND_ROOM_URL);
+  await lookAt(away);
+  await ask(room, SEND_PATH);
+  await ask(secondRoom, SEND_PATH);
+  const both = await waitFor(shown, (ids) => ids.length === 2);
+  const [firstRoomAlert, secondRoomAlert] = (await made()).slice(-2);
+  await pressAlert(secondRoomAlert.id);
+  const picked = await waitFor(
+    async () => ({ active: await isActive(secondRoomAlert.id), shown: await shown() }),
+    (now) => now.active && now.shown.length === 1 && now.shown[0] === firstRoomAlert.id,
+  );
+  check(
+    'AC-9 탭 둘에서 답변이 끝나면 알림이 탭마다 하나씩 뜨고, 누른 알림의 탭으로 간다',
+    both.ok && firstRoomAlert.id !== secondRoomAlert.id && picked.ok,
+    { ids: [firstRoomAlert.id, secondRoomAlert.id], ...picked.value },
+  );
+  const cleared = await comeBack();
+  check('두 번째 방을 본 뒤 첫 번째 방으로 돌아와도 표시와 알림이 정리된다', cleared.ok, cleared.value);
+}
+
+function checkOnlyFakeHostsWereServed(served) {
   const hosts = [...new Set(served.map((entry) => entry.split('/')[0]))];
   check(
     '시험에 쓴 주소',
@@ -419,8 +610,9 @@ async function runChecks(profileDir) {
     await checkPressedLineStaysPut(cdp);
     await checkFailureLeavesZetaClean(cdp);
     await checkShortcutToggles(cdp, zeta, ext, base);
+    await checkReplyAlerts(cdp, ext);
     cdp = await checkSettingsSurviveRestart(cdp, profileDir, served);
-    checkOnlyThreeHostsWereServed(served);
+    checkOnlyFakeHostsWereServed(served);
   } catch (error) {
     check('시험이 끝까지 돈다', false, String((error && error.stack) || error).slice(0, 500));
   } finally {
