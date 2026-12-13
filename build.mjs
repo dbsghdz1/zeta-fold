@@ -7,6 +7,7 @@ await mkdir("dist", { recursive: true });
 await build({
   entryPoints: {
     fold: "src/fold/index.ts",
+    page: "src/page/index.ts",
     background: "src/background/index.ts",
     popup: "src/popup/index.ts",
   },

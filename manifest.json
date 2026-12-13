@@ -14,6 +14,11 @@
   "host_permissions": ["https://api.zeta-ai.io/*", "https://zeta-ai.io/*"],
   "content_scripts": [
     {
+      "matches": ["https://zeta-ai.io/*"],
+      "js": ["page.js"],
+      "run_at": "document_idle"
+    },
+    {
       "matches": ["https://frame.pingpong.ai/*"],
       "all_frames": true,
       "js": ["fold.js"],
