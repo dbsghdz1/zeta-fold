@@ -9,6 +9,7 @@ const SEEN_CHECK_MS = 1000;
 const NO_ALERT: AlertDecision = { alert: false, roomTitle: null };
 
 let seenTimer: number | undefined;
+let alertFromBeforeLoad = true;
 
 function readView(): ViewState {
   return { visible: document.visibilityState === 'visible', focused: document.hasFocus() };
@@ -28,21 +29,24 @@ function tellSeen(): void {
   }
 }
 
-function markSeen(): void {
-  if (seenTimer === undefined) return;
-  window.clearInterval(seenTimer);
-  seenTimer = undefined;
-  document.title = removeBadge(document.title);
-  tellSeen();
+function keepBadge(): void {
+  if (seenTimer === undefined || hasBadge(document.title)) return;
+  document.title = addBadge(document.title);
 }
 
 function checkSeen(): void {
-  if (seenTimer === undefined) return;
-  if (isLooking()) {
-    markSeen();
+  if (!isLooking()) {
+    keepBadge();
     return;
   }
-  if (!hasBadge(document.title)) document.title = addBadge(document.title);
+  if (seenTimer === undefined && !alertFromBeforeLoad) return;
+  if (seenTimer !== undefined) {
+    window.clearInterval(seenTimer);
+    seenTimer = undefined;
+    document.title = removeBadge(document.title);
+  }
+  alertFromBeforeLoad = false;
+  tellSeen();
 }
 
 function markUnseen(): void {
@@ -66,3 +70,4 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
 
 document.addEventListener('visibilitychange', checkSeen);
 window.addEventListener('focus', checkSeen);
+checkSeen();

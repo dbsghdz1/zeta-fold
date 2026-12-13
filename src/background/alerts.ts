@@ -1,10 +1,13 @@
 import { formatAlert } from '../core/alert-policy';
 import { isReplySeen, replyNotificationId, tabIdOfReplyNotification } from '../core/messages';
+import { quietly } from './quietly';
 import { readSettings } from './settings-store';
 
 const ICON_PATH = 'icons/icon128.png';
 
-export async function showReplyAlert(
+const beingMade = new Map<number, Promise<void>>();
+
+async function makeReplyAlert(
   tabId: number,
   roomTitle: string | null,
   durationMs: number | null,
@@ -18,7 +21,20 @@ export async function showReplyAlert(
   });
 }
 
+export function showReplyAlert(
+  tabId: number,
+  roomTitle: string | null,
+  durationMs: number | null,
+): Promise<void> {
+  const making = makeReplyAlert(tabId, roomTitle, durationMs).finally(() => {
+    if (beingMade.get(tabId) === making) beingMade.delete(tabId);
+  });
+  beingMade.set(tabId, making);
+  return making;
+}
+
 async function clearReplyAlert(tabId: number): Promise<void> {
+  await beingMade.get(tabId)?.catch(() => undefined);
   await chrome.notifications.clear(replyNotificationId(tabId));
 }
 
@@ -36,16 +52,16 @@ async function bringTabToFront(notificationId: string): Promise<void> {
 
 export function registerAlertListeners(): void {
   chrome.notifications.onClicked.addListener((notificationId) => {
-    void bringTabToFront(notificationId);
+    quietly(bringTabToFront(notificationId));
   });
 
   chrome.runtime.onMessage.addListener((message: unknown, sender) => {
     const tabId = sender.tab?.id;
     if (!isReplySeen(message) || tabId === undefined) return;
-    void clearReplyAlert(tabId);
+    quietly(clearReplyAlert(tabId));
   });
 
   chrome.tabs.onRemoved.addListener((tabId) => {
-    void clearReplyAlert(tabId);
+    quietly(clearReplyAlert(tabId));
   });
 }

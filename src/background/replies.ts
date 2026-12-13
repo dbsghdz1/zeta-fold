@@ -3,6 +3,7 @@ import { parseAlertDecision, parsePendingReply, pendingReplyKey } from '../core/
 import { elapsedMs, replyCompleted } from '../core/reply-outcome';
 import { REPLY_REQUEST_PATTERNS, matchReplyRequest } from '../zeta/reply-request';
 import { showReplyAlert } from './alerts';
+import { quietly } from './quietly';
 
 const TOP_FRAME = 0;
 
@@ -57,12 +58,12 @@ async function finish(details: RequestMoment, statusCode: number): Promise<void>
 export function registerReplyListeners(): void {
   const filter = { urls: REPLY_REQUEST_PATTERNS };
   chrome.webRequest.onBeforeRequest.addListener((details) => {
-    void remember(details);
+    quietly(remember(details));
   }, filter);
   chrome.webRequest.onCompleted.addListener((details) => {
-    void finish(details, details.statusCode);
+    quietly(finish(details, details.statusCode));
   }, filter);
   chrome.webRequest.onErrorOccurred.addListener((details) => {
-    void forget(details);
+    quietly(forget(details));
   }, filter);
 }
