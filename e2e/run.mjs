@@ -553,7 +553,7 @@ async function checkReplyAlerts(cdp, ext) {
   await lookAt(away);
   const limited = await ask(room, `${SEND_PATH}?end=limit`);
   const dropped = await ask(room, `${SEND_PATH}?end=drop`);
-  const cancelled = await ask(room, SEND_PATH, 300);
+  const cancelled = await ask(room, `${SEND_PATH}?takes=4000`, 300);
   await sleep(1600);
   const leftover = await sw(SESSION_STORED);
   check(
