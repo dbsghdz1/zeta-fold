@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "제타 접어 읽기",
+  "name": "제타 단짝",
   "version": "0.1.0",
   "description": "제타 대화에서 지문을 첫 문장만 남기고 접어 읽고, 다른 탭을 보는 동안 답변이 끝나면 알려 줍니다.",
   "action": {
     "default_popup": "popup.html",
-    "default_title": "제타 접어 읽기"
+    "default_title": "제타 단짝"
   },
   "background": {
     "service_worker": "background.js"
